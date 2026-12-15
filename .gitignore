@@ -1,0 +1,42 @@
+# Local builds and package verification
+/build/
+/outputs/
+/verify-*/
+/source-bundle/
+*.exe
+*.dll
+*.pdb
+*.zip
+*.7z
+*.log
+*.tmp
+
+# Generated test fixtures and demo renders
+/test/fixture-src/
+/test/sample-*/
+/test/wizard-*/
+/test/*.png
+
+# Machine-specific data
+*.reg
+*.lnk
+*.dmp
+*.bin
+*.pfx
+*.p12
+*.pem
+*.key
+.env
+.env.*
+QingLi.Recovery.v1/
+清理助手-扫描清单-*.txt
+清理助手-扫描清单*.txt
+
+# Editor state
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+Thumbs.db
+Desktop.ini
