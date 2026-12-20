@@ -1,5 +1,9 @@
 # 清屿 · ClearIsle
 
+**简体中文** · [English](README.en.md)
+
+An offline Windows utility for finding unlisted apps, reviewing browser changes, and safely managing uninstall leftovers.
+
 **Windows 10 / 11 x64 · 简体中文 · 离线运行 · v1.5.1 测试版**
 
 D 盘上的快捷方式还能打开软件，Windows 的「已安装的应用」里却找不到它。清屿从快捷方式指向的程序入手，把安装目录、卸载登记和可用的卸载程序放在一起，方便你判断下一步怎么做。
