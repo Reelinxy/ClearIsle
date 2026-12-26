@@ -11,7 +11,24 @@ partial class MainWindow {
     readonly System.Windows.Threading.DispatcherTimer noticeTimer=new System.Windows.Threading.DispatcherTimer();
     int noticeEpoch;
     bool lastWarning,hasResult;
+    readonly HashSet<Row> removalItems=new HashSet<Row>();
+    readonly HashSet<string> recentBackups=new HashSet<string>(Sys.Eq);
+    int noticeFilter;
+    void OfferJump(int id){
+        noticeFilter=id;
+        var link=Get<Button>("NoticeJump");
+        link.Content=id==15?"查看相关项":"查看本次备份";
+        Show("NoticeJump",true);
+    }
+    void OpenRecent(){
+        if(busy||runningChild||noticeFilter==0)return;
+        int id=noticeFilter;
+        if(returnView==null)history[page]=CaptureView();
+        returnView=null;HideNotice();Go(id==15?7:9);
+        choice=id;Filter();
+    }
     void InitStatus(){
+        Get<Button>("NoticeJump").Click+=delegate{OpenRecent();};
         var panel=Get<Border>("Notice");
         noticeTimer.Tick+=delegate{FadeNotice();};
         panel.MouseEnter+=delegate{StopNoticeTimer();};
@@ -67,6 +84,7 @@ partial class MainWindow {
     }
     void Report(string text,string detail="",bool warning=false){
         StopNoticeTimer();
+        noticeFilter=0;Show("NoticeJump",false);
         lastWarning=warning;hasResult=!runningChild;
         Label("NoticeText",Sys.Plain(text));
         Get<TextBlock>("NoticeText").ToolTip=text;
@@ -82,7 +100,8 @@ partial class MainWindow {
         runningChild=waiting;
         Spin("Wheel",waiting);
         Get<Button>("UninstallSelected").IsEnabled=Get<Button>("IsolateSelected").IsEnabled=!waiting;
-        quick.IsEnabled=deep.IsEnabled=!waiting;
+        Get<Button>("RepairSelected").IsEnabled=Get<Button>("RefreshPolicies").IsEnabled=!waiting;
+        Get<Button>("RecheckSelected").IsEnabled=quick.IsEnabled=deep.IsEnabled=Get<Button>("Location").IsEnabled=Get<Button>("ScanScope").IsEnabled=!waiting;
         Get<Button>("Review").IsEnabled=Get<Button>("Purge").IsEnabled=!waiting;
         Get<Button>("Review").ToolTip=waiting?"请先完成正在运行的卸载向导。":null;
     }
@@ -159,7 +178,7 @@ partial class MainWindow {
     }
     void Fold(bool yes){
         collapsed=yes;
-        Label("FooterInfo",(yes?(Sys.Admin?"管理员权限   ·   ":"普通权限   ·   "):"")+"离线版 1.5.1");
+        Label("FooterInfo",(yes?(Sys.Admin?"管理员权限   ·   ":"普通权限   ·   "):"")+"离线版 0.5.0-dev");
         var f=Get<Button>("Fold");
         f.ToolTip=yes?"展开侧边栏":"收起侧边栏";
         System.Windows.Automation.AutomationProperties.SetName(f,(string)f.ToolTip);

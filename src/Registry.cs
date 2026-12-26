@@ -126,6 +126,16 @@ static class RegWork {
         }
         if(CurrentDefault(id))throw new IOException("仍是当前用户的默认关联，请先在「系统工具 → 默认应用」更换并重扫");
     }
+    public static string BrowserAddress(RegSpot r,byte[] snapshot){
+        using(var b=new BinaryReader(new MemoryStream(snapshot),new UTF8Encoding(false,true))){
+            if(!Rules.BrowserValue(r)||b.ReadInt32()!=1||b.ReadString()!=r.Value)throw new IOException("不是单个网址策略。");
+            uint type=b.ReadUInt32();int len=b.ReadInt32();
+            if(len<0||len>16386||len+4!=b.BaseStream.Length-b.BaseStream.Position)throw new IOException("网址长度异常。");
+            string address=BrowserAudit.StoredAddress(type,b.ReadBytes(len));
+            if(b.ReadInt32()!=0)throw new IOException("备份包含子键。");
+            return address;
+        }
+    }
     public static void CheckTarget(RegSpot r){
         if(!Rules.AllowSpot(r))throw new IOException("不允许的注册表位置");
         if(Rules.BrowserValue(r)){BrowserAudit.Validate(r);return;}
@@ -145,6 +155,7 @@ static class RegWork {
     }
     public static void Restore(RegSpot r,byte[] data){
         if(!Rules.AllowSpot(r))throw new IOException("无效备份位置");
+        if(Rules.BrowserValue(r)){BrowserAudit.RequirePersonal();BrowserAddress(r,data);}
         using(var b=new BinaryReader(new MemoryStream(data),new UTF8Encoding(false,true)))
         using(var hive=r.Hive()){
             NoLinks(hive,r.Key,r.Wow,true);
@@ -178,8 +189,8 @@ static class RegWork {
             if(len<0||len>4194304||type==6||key.Contains("\0")||(r.Value!=null&&r.Value!=key))throw new IOException("无效键值");
             byte[] bytes=b.ReadBytes(len);if(bytes.Length!=len)throw new IOException("备份不完整");
             if(Rules.BrowserValue(r)){
-                string address=Encoding.Unicode.GetString(bytes).TrimEnd('\0');
-                if(type!=1||address.Contains('\0')||!BrowserAudit.Navigation(address)||!BrowserAudit.Unmanaged())throw new IOException("无法核对个人电脑上的原导航策略，已保留备份。");
+                BrowserAudit.StoredAddress(type,bytes);
+                BrowserAudit.RequirePersonal();
             }
             Check(RegSetValueEx(sh,key,0,type,bytes,bytes.Length));
         }

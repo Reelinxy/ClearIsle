@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace QingLi {
 // Read local LinkInfo and StringData only. No shell resolution, COM activation or target launch.
-static class Shortcut {
+static partial class Shortcut {
     static readonly byte[] Id=new Guid("00021401-0000-0000-c000-000000000046").ToByteArray();
     static int I(byte[] b,int p){if(p<0||p>b.Length-4)throw new InvalidDataException();return BitConverter.ToInt32(b,p);}
     static int W(byte[] b,int p){if(p<0||p>b.Length-2)throw new InvalidDataException();return BitConverter.ToUInt16(b,p);}
@@ -23,27 +23,57 @@ static class Shortcut {
         p=Path.GetFullPath(p);
         return Sys.Fixed(p)&&p.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)?p:"";
     }
+    // Locate StringData without asking the shell to resolve a target. CountCharacters
+    // includes neither the leading 16-bit count nor any terminating null.
+    static string ArgumentField(byte[] b,out int start,out int end,bool edit){
+        start=end=-1;
+        if(b.Length<76||b.Length>1048576||I(b,0)!=76||!Id.SequenceEqual(b.Skip(4).Take(16)))return "";
+        int flags=I(b,20),pos=76;
+        if((flags&32)==0)return "";
+        if((flags&1)!=0)pos+=2+W(b,pos);
+        if((flags&2)!=0){
+            int len=I(b,pos);
+            if(len<28||len>b.Length-pos)return "";
+            if(edit&&(I(b,pos+8)!=1||I(b,pos+4)<28||I(b,pos+4)>len))return "";
+            pos+=len;
+        }
+        bool unicode=(flags&128)!=0;
+        if(edit&&(!unicode||(flags&2)==0||(flags&(0x100|0x200|0x1000|0x2000|0x20000|0x2000000))!=0))return "";
+        string result="";
+        for(int bit=4;bit<=64;bit*=2)if((flags&bit)!=0){
+            int n=W(b,pos)*(unicode?2:1);pos+=2;
+            if(n>b.Length-pos)throw new InvalidDataException();
+            if(bit==32){
+                start=pos-2;end=pos+n;
+                result=(unicode?new UnicodeEncoding(false,false,true):Encoding.Default).GetString(b,pos,n);
+                if(!edit)return result;
+            }
+            pos+=n;
+        }
+        if(edit){
+            // Reject truncated, advertised, and environment-dependent links.
+            while(pos<=b.Length-4){
+                int size=I(b,pos);
+                if(size==0&&pos==b.Length-4)return result;
+                if(size<8||size>b.Length-pos)throw new InvalidDataException();
+                uint signature=(uint)I(b,pos+4);
+                if(signature==0xa0000001||signature==0xa0000006)return "";
+                pos+=size;
+            }
+            throw new InvalidDataException();
+        }
+        return result;
+    }
     public static string Arguments(string link){
         try{
             if(!Sys.Safe(link)||!link.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase))return "";
             using(var stream=File.Open(link,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
             using(var rd=new BinaryReader(stream)){
                 if(stream.Length<76||stream.Length>1048576)return "";
-                var b=rd.ReadBytes((int)stream.Length);
-                if(I(b,0)!=76||!Id.SequenceEqual(b.Skip(4).Take(16)))return "";
-                int flags=I(b,20),pos=76;
-                if((flags&32)==0)return "";
-                if((flags&1)!=0)pos+=2+W(b,pos);
-                if((flags&2)!=0){int len=I(b,pos);if(len<28||len>b.Length-pos)return "";pos+=len;}
-                bool unicode=(flags&128)!=0;
-                for(int bit=4;bit<=32;bit*=2)if((flags&bit)!=0){
-                    int n=W(b,pos)*(unicode?2:1);pos+=2;if(n>b.Length-pos)return "";
-                    if(bit==32)return (unicode?Encoding.Unicode:Encoding.Default).GetString(b,pos,n);
-                    pos+=n;
-                }
+                int start,end;
+                return ArgumentField(rd.ReadBytes((int)stream.Length),out start,out end,false);
             }
-        }catch{}
-        return "";
+        }catch{return "";}
     }
     public static string Read(string link){
         try{

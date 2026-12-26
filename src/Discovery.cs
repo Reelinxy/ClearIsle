@@ -69,6 +69,8 @@ partial class Scanner {
         foreach(var sf in new[]{Environment.SpecialFolder.DesktopDirectory,Environment.SpecialFolder.CommonDesktopDirectory,Environment.SpecialFolder.StartMenu,Environment.SpecialFolder.CommonStartMenu}){
             string path=Sys.Env(sf);if(Sys.Safe(path))Walk(path,8,true);
         }
+        string pinned=Path.Combine(Sys.Roam,@"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
+        if(Sys.Safe(pinned))Walk(pinned,1,true);
         foreach(string d in fixedRoots)Walk(d,0,true);
         foreach(string d in fixedRoots){
             foreach(string sub in new[]{"Program Files (x86)","Program Files","Programs","Apps","Software","软件","应用","应用程序","360","ProgramData"}){
@@ -89,7 +91,7 @@ partial class Scanner {
     static readonly Regex helper=new Regex(@"^(?:unins|setup(?:[._-]|$)|install(?:er)?(?:[._-]|$)|[a-z0-9_-]*(?:crashpad|crashreport|redist|updater|helper|uninstaller|patcher|unpack|setup\d*|installer)(?:[._-]|$))",RegexOptions.IgnoreCase);
     static bool RelevantDir(string p){
         string sub=Path.GetFileName(p);
-        return p.Length<245&&!sub.StartsWith("$")&&!exclude.Contains(sub)&&!Sys.Eq.Equals(p,Sys.Win);
+        return p.Length<245&&!LocalRecords.IsPrivatePath(p)&&!sub.StartsWith("$")&&!exclude.Contains(sub)&&!Sys.Eq.Equals(p,Sys.Win);
     }
     void LinkFile(string path){
         if(!seen.Add("link:"+path))return;

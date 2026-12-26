@@ -96,6 +96,29 @@ partial class MainWindow {
         var f=new MainWindow(false);HideWindow(f);
         f.Width=1220;f.Height=780;f.Show();Tick();f.Samples();f.Go(3);
         f.state.Text="演示数据";Tick();
+        f.CheckIgnoreUi();
+        Verify(Child<ScrollViewer>(f.Get<DockPanel>("Side")).ScrollableHeight==0,"normal navigation fits including snapshots");
+        var chooser=f.PathDialog(@"D:\Program Files (x86)\360",false);
+        HideWindow(chooser);
+        bool refused=false;
+        chooser.ContentRendered+=delegate{
+            Snap("location-dialog",(FrameworkElement)chooser.Content);
+            var choicePath=Tree((DependencyObject)chooser.Content).OfType<TextBox>().Single();
+            choicePath.Text=@"\\server\share";
+            Tree((DependencyObject)chooser.Content).OfType<Button>().Single(x=>x.IsDefault).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            refused=chooser.IsVisible&&chooser.Tag==null;
+            chooser.DialogResult=false;
+        };
+        Verify(chooser.ShowDialog()==false&&refused,"choicePath chooser rejects network and keeps dialog open");
+        var scopePlace=new ScanLocation(Path.GetFullPath("test"),true);
+        var sampleSpot=new Row{Name="演示程序",ProgramFile=Path.Combine(scopePlace.PathName,"App.exe"),Tags=QingLi.Tag.App};
+        f.data.Add(sampleSpot);f.locationScope=scopePlace;f.Filter();Tick();
+        Verify(f.Get<Border>("ScopeBar").IsVisible&&f.shown.Count==1&&f.Current.Row==sampleSpot,"scoped application list");
+        f.Navigate(1);Tick();Verify(!f.Get<Border>("ScopeBar").IsVisible,"other pages stay unfiltered");
+        f.Navigate(3);Tick();Verify(f.shown.Count==1&&f.Get<Border>("ScopeBar").IsVisible,"return keeps location");
+        f.Get<Button>("ExitScope").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        f.data.Remove(sampleSpot);f.Go(3);Tick();
+        Verify(f.locationScope==null&&!f.Get<Border>("ScopeBar").IsVisible,"exit location returns to all software");
         Verify(f.shown.Count==8,"software group");
         var menu=f.Menu(f.filter);bool clicked=false;
         f.AddOption(menu,"来自快捷方式",()=>clicked=true,"\uE73E");
@@ -106,6 +129,8 @@ partial class MainWindow {
         Verify(f.Get<Button>("FilterButton").ActualWidth>100,"filter button available");
         Verify(f.Get<Border>("Inspector").IsVisible&&f.Get<Border>("Inspector").DataContext==f.Current,"automatic preview on wide window");
         f.Click(0,"expand");Snap("software",f.root);
+        f.HistorySampleTests();
+        f.RelationSample();
         Verify(f.Picks.Count==0,"viewing details does not select for cleanup");
         Verify(f.open==f.shown[0]&&f.Current==f.shown[0],"whole row toggles");
         Verify(f.ActionButtons(0).Count(x=>x.IsVisible&&(string)x.Tag=="uninstall")==1,"one visible uninstall action");
@@ -128,6 +153,7 @@ partial class MainWindow {
         f.choice=2;f.Filter();Verify(f.shown.Count==2&&f.shown.All(x=>x.Row.Links!=null),"shortcuts");
         f.choice=3;f.Filter();Verify(f.shown.Count==5&&f.shown.All(x=>x.Row.Remove!=null),"removable");
         f.search.Text=@"D:\Program Files";f.Filter();Verify(f.shown.Count==1,"D drive");
+        f.search.Text=@"360   D:\";f.Filter();Verify(f.shown.Count==1&&f.shown[0].Row.Name.Contains("360"),"words can match drive and product in reverse order");
         f.search.Text="missing----";f.Filter();Verify(f.shown.Count==0&&f.Get<StackPanel>("Blank").IsVisible,"empty result");
         f.Reset();f.sortBy=1;f.Filter();Verify(f.shown.First().Name.StartsWith("2345"),"name sort");
         f.Go(2);f.choice=5;f.Filter();Verify(f.shown.Count==3,"missing paths");
@@ -139,12 +165,13 @@ partial class MainWindow {
         f.Click(0,"expand");Snap("registry",f.root);
         f.Go(3);Verify(f.Picks.Count==1,"cross category");
         f.Go(9);Verify(f.Picks.Count==0,"separate restore scope");
-        f.Go(1);f.ClearPicks();f.SelectCache();Tick();Verify(f.Picks.Count==1&&f.CacheEligible(f.Picks[0]),"cache only");
+        f.Go(1);f.ClearPicks();f.ToggleBatch();Tick();Verify(f.Picks.Count==1&&f.CacheEligible(f.Picks[0]),"cache only");
         f.ClearPicks();Verify(f.Picks.Count==0,"clear picks");
         f.Go(3);f.Width=840;f.Height=580;Tick();
         Verify(!f.Get<Border>("Inspector").IsVisible,"narrow window shows full list by default");
         f.Click(0,"expand");Snap("small",f.root);
         Verify(f.Get<Border>("Inspector").IsVisible&&f.Get<Grid>("Center").TranslatePoint(new Point(f.Get<Grid>("Center").ActualWidth,0),f.root).X<=f.Get<Border>("Inspector").TranslatePoint(new Point(),f.root).X,"inspector never overlaps list");
+        Verify(!f.Get<TextBlock>("LocationLabel").IsVisible&&f.Get<Button>("Location").IsVisible&&f.Get<TextBlock>("Heading").ActualWidth>108,"compact location shortcut preserves title");
         Verify(f.Get<Grid>("FindBar").ActualWidth>=155&&f.search.ActualWidth>75,"compact width");
         var scroll=Child<ScrollViewer>(f.list);
         Verify(scroll.ScrollableWidth==0,"no horizontal scroll");
@@ -198,7 +225,7 @@ partial class MainWindow {
         Verify(f.ActionButtons(0).Any(b=>b.IsVisible&&(string)b.Tag=="isolateFolder"),"direct folder confirmation button");
         Verify(f.ReviewText(new List<Row>{candidate},Plan.Isolate).Contains(root360),"review shows full directory path");
         Verify(!f.shown[1].Row.Can||Sys.Admin,"shared locations protected");
-        f.Go(1);f.SelectCache();Verify(!candidate.Pick,"select caches never includes whole folders");
+        f.Go(1);f.ToggleBatch();Verify(!candidate.Pick,"select caches never includes whole folders");
         f.Samples();f.state.Text="演示数据";
         int nr=0;
         foreach(string name in new[]{"企业微信","360 安全浏览器","夸克浏览器","驱动精灵","2345 看图王","软件管家"}){
@@ -218,6 +245,20 @@ partial class MainWindow {
         Verify(Sys.Admin||f.shown[4].LockVisible==Visibility.Visible&&f.shown[4].Status.Contains("管理员"),"locked items explain admin requirement");
         f.shown[2].Pick=f.shown[3].Pick=false;f.Click(0,"expand");Snap("batch",f.root);
         Verify(f.Current.Row.Name=="企业微信"&&f.Picks.Count==(Sys.Admin?4:2),"preview and checked items remain independent");
+        var elsewhere=f.data.First(r=>r.Can&&r.Op==Op.Key);
+        elsewhere.Pick=true;
+        f.ToggleBatch();Tick();
+        Verify(f.cache.Content.ToString()=="取消本页失效项"&&f.shown.All(x=>!x.Row.Can||x.Pick),"select all eligible on current page");
+        f.ToggleBatch();Tick();
+        Verify(f.Picks.Single()==elsewhere,"clear visible batch keeps other categories");
+        f.shown[0].Pick=true;f.shown[1].Pick=true;
+        f.search.Text="企业";f.Filter();Tick();
+        f.Get<Button>("ViewPicks").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Tick();
+        Verify(f.page==7&&f.choice==7&&f.shown.Count==f.Picks.Count&&f.shown.Any(e=>e.Row==elsewhere),"review sees checked items beyond search and category");
+        f.shown.Single(e=>e.Row==elsewhere).Pick=false;Tick();
+        f.Get<Button>("ViewPicks").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Tick();
+        Verify(f.page==3&&f.choice==11&&f.search.Text=="企业"&&f.shown.Count==1&&!elsewhere.Pick,"back restores query and filter but preserves unchecks");
+        f.search.Clear();f.Filter();Tick();f.Click(0,"expand");
         f.Width=824;f.Height=549;Tick();
         var shortLabel=f.Get<TextBlock>("Access");var role=shortLabel.Text;shortLabel.Text="管理员权限";Tick();
         Verify(shortLabel.TranslatePoint(new Point(shortLabel.ActualWidth,0),f.root).X+6<f.Get<Button>("Fold").TranslatePoint(new Point(),f.root).X,"admin label fits narrow header");shortLabel.Text=role;
@@ -245,14 +286,130 @@ partial class MainWindow {
         Verify(f.Get<FrameworkElement>("Wheel").IsVisible&&f.Get<FrameworkElement>("BigWheel").Visibility==Visibility.Visible&&!f.Get<TextBlock>("EmptySymbol").IsVisible,"spinner during scan");
         f.SetBusy(false,false);f.Go(6);Tick();
         Verify(f.Choices().Contains(12),"homepage diagnosis filter");
-        f.Go(9);Tick();f.SelectVault();Verify(f.Picks.Count==1,"vault bulk selection");
+        f.Get<Button>("PageChecks").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Tick();
+        Verify(f.shown.Count==1&&f.shown.All(e=>e.Row.BrowserCheck),"homepage shortcut filters out unrelated browsers");
+        var testPolicy=new RegSpot(false,false,@"Software\Policies\Google\Chrome","HomepageLocation");
+        var web=new Row{Tags=QingLi.Tag.Reg|QingLi.Tag.Web,Name="Chrome  ·  主页按钮  ·  www.2345.com",Place=testPolicy.Label,
+            Tip="导航网址",BrowserCheck=true,BrowserPage="chrome://policy",Kind="浏览器策略",RegistrySource=testPolicy,Reg=testPolicy,Op=Op.Value,
+            Why="当前账户的强制策略。影响主页按钮，打开浏览器时的跳转还需检查启动页。",
+            Detail="在 chrome://policy 核对来源。 常见导航网址也可能是主动设置的。只备份并移除此值。"};
+        f.data.Add(web);f.Filter();Tick();f.Click(0,"expand");
+        Verify(f.Current.Row==web&&f.Current.Location==@"HKEY_CURRENT_USER\Software\Policies\Google\Chrome"&&f.Current.SecondValue=="HomepageLocation","Regedit address and right-hand name are separate");
+        Verify(f.Get<Button>("RepairSelected").IsVisible&&f.Get<Button>("RefreshPolicies").IsVisible&&!web.Pick,"direct repair visible with no auto-selection");
+        Verify(f.ReviewText(new List<Row>{web},Plan.Isolate).Contains("HomepageLocation")&&!f.ReviewText(new List<Row>{web},Plan.Isolate).Contains("文件夹"),"single policy review explains URL removal");
+        var example=f.data.Single(x=>x.BrowserCheck&&x!=web);
+        example.Name="Edge  ·  RestoreOnStartup";example.Tip="仅查看";
+        example.RegistrySource=new RegSpot(true,false,@"Software\Policies\Microsoft\Edge","RestoreOnStartup");
+        example.Place=example.RegistrySource.Label;
+        f.Go(6);f.ShortcutFilter(12);Tick();f.Click(0,"expand");
+        var linkRow=new Row{Tags=QingLi.Tag.Web,Name="Google Chrome  ·  www.2345.com",Place=@"D:\Google Chrome.lnk",
+            BrowserCheck=true,Kind="浏览器快捷方式",Op=Op.BrowserLink,BrowserHost="www.2345.com",BrowserProduct="Chrome",Folder=@"D:\",
+            Why="从这个快捷方式打开 Chrome 时，参数中带有网址。自建网页快捷方式也可能如此。",
+            Detail="只移除单独附加的网页地址，保留程序、图标和其他参数。手动创建的网站入口请保留。"};
+        f.data.Add(linkRow);
+        f.data.Add(new Row{Tags=QingLi.Tag.Web,Name="Chrome  ·  启动页  ·  www.hao123.com",Place=@"C:\Users\Demo\AppData\Local\Google\Chrome\User Data\Default\Secure Preferences",
+            Kind="浏览器偏好",BrowserProduct="Chrome",BrowserPage="chrome://settings/onStartup",Tip="在浏览器中改",BrowserCheck=true});
+        f.data.Add(new Row{Tags=QingLi.Tag.Web,Name="示例标签页扩展",Kind="浏览器扩展",BrowserProduct="Edge",BrowserPage="edge://extensions",BrowserCheck=true,
+            Tip="可能改动页面",Why="Edge / Default 中此扩展声明可更改新标签页。目录存在不代表正在启用。"});
+        f.Go(6);f.ShortcutFilter(12);Tick();f.Click(0,"expand");
+        Verify(f.Get<Button>("CopyBrowserPage").IsVisible&&f.Current.BrowserPageLabel.Contains("策略"),"dedicated policy-page copy button");
+        Verify(f.ReviewText(new List<Row>{web,linkRow},Plan.Isolate).Contains(linkRow.Place),"mixed policy and link review lists exact scope");
+        Snap("browser",f.root);
+        f.TrackRepairs(new[]{web},Plan.Isolate);
+        Verify(f.ReturnedPolicies(f.data).Single()==web,"warn only for previously repaired locations");
+        f.TrackRepairs(new[]{new Row{Backup=new Bundle{Reg=testPolicy}}},Plan.Restore);
+        Verify(f.ReturnedPolicies(f.data).Count==0,"intentional restore clears write-back warning");
+        bool sawPrompt=false;
+        var cancelRepair=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(35)};
+        cancelRepair.Tick+=delegate{
+            foreach(Window popup in f.OwnedWindows){
+                if(!popup.IsVisible)continue;
+                sawPrompt=true;popup.DialogResult=false;break;
+            }
+        };
+        cancelRepair.Start();f.Click(0,"repair");cancelRepair.Stop();
+        Verify(sawPrompt&&!f.busy&&!web.Pick&&f.data.Contains(web),"single repair requires explicit confirmation and respects cancel");
+        f.WaitForWizard(true);Verify(!f.Get<Button>("RepairSelected").IsEnabled&&!f.Get<Button>("RefreshPolicies").IsEnabled,"wizard prevents competing repair");f.WaitForWizard(false);
+        f.Click(1,"expand");Verify(f.Get<Button>("RepairSelected").IsVisible&&!f.Get<Button>("CopyBrowserPage").IsVisible,"shortcut repair separated from policy settings");
+        Snap("browser-link",f.root);
+        f.Click(2,"expand");Verify(!f.Get<Button>("RepairSelected").IsVisible,"non-actionable setting has no repair action");
+        f.Get<Button>("PageChecks").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Tick();
+        Verify(f.choice==0&&f.shown.Count>1,"homepage shortcut resets");
+        f.Go(9);Tick();f.ToggleBatch();Verify(f.Picks.Count==1,"vault bulk selection");
+        f.DiskSample();
+        f.ClearPicks();
+        var recent=new Row{Tags=QingLi.Tag.Vault,Backup=new Bundle{Dir="recent"},Name="最近备份",Op=Op.Stored};
+        f.data.Add(recent);f.recentBackups.Add("recent");
+        f.Report("已备份");f.OfferJump(16);
+        f.Get<Button>("NoticeJump").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Tick();
+        Verify(f.page==9&&f.choice==16&&f.shown.Count==1&&f.Current.Row==recent&&f.Picks.Count==0,"jump to latest batch excludes earlier backups");
+        f.Report("演示");Tick();Verify(!f.Get<Button>("NoticeJump").IsVisible,"a new message clears old jumps");
+        f.HideNotice();f.data.Remove(recent);f.Reset();
         if(!Sys.Admin)f.WizardSample();
         f.Close();app.Shutdown();Console.WriteLine("UI OK "+asserts);
     }
+    void RelationSample(){
+        var app=data[0];string exe=app.ProgramFile,folder=app.Folder;
+        var mock=new[]{
+            new Row{Kind="运行进程",Name="360Safe.exe",Place=exe,Targets=new[]{exe}},
+            new Row{Kind="系统服务",Name="防护服务",EvidenceSource=@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Example",Targets=new[]{folder+@"\Service.exe"}},
+            new Row{Kind="启动项",Name="安全卫士托盘",RegistrySource=new RegSpot(false,false,Rules.CV+"Run","360Tray"),Targets=new[]{folder+@"\360Tray.exe"}},
+            new Row{Kind="计划任务",Name="更新检查",EvidenceSource=@"\示例\360 更新",Targets=new[]{folder+@"\Update.exe"}},
+            new Row{Kind="厂商注册表",Name="360Safe",RegistrySource=new RegSpot(true,true,@"Software\360Safe")},
+            new Row{Kind="厂商目录",Name="360Safe",Place=@"C:\ProgramData\360Safe"},
+            new Row{Kind="厂商注册表",Name="360se6",RegistrySource=new RegSpot(true,true,@"Software\360se6")}
+        };
+        data.AddRange(mock);
+        Click(0,"relations");var win=related;HideWindow(win);
+        var sw=Stopwatch.StartNew();
+        while(!win.view.IsEnabled&&sw.ElapsedMilliseconds<5000)Pump(20);
+        var rows=win.Field<ListBox>("Evidence");
+        Verify(win.Field<CheckBox>("OnlyConfirmed").ActualWidth>60,"confirmed checkbox label visible");
+        Verify(rows.Items.Count==7&&Picks.Count==0,"seven evidence groups without selecting items");
+        Snap("relations",win.view);
+        var check=win.Field<CheckBox>("OnlyConfirmed");
+        check.IsChecked=true;check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Tick();
+        Verify(rows.Items.Count==2,"confirmed only excludes other evidence");
+        var buttons=win.Field<StackPanel>("Categories").Children.OfType<Button>().ToList();
+        buttons[5].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Tick();
+        Verify(rows.Items.Count==0&&!win.Field<Button>("Copy").IsEnabled,"empty evidence group is read only");
+        check.IsChecked=false;check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Tick();
+        Verify(rows.Items.Count==1&&((Relation)rows.SelectedItem).CopyPath.Contains("WOW6432Node"),"copy uses registry editor location");
+        win.Width=645;win.Height=445;Tick();Snap("relations-small",win.view);
+        win.Close();data.RemoveAll(x=>mock.Contains(x));
+        Verify(related==null&&Current.Row==app&&Picks.Count==0,"return retains inspector and selection");
+    }
+    void DiskSample(){
+        var win=new SpaceWindow(this);HideWindow(win);win.Show();Tick();
+        var sample=new SpaceReport{Location=@"D:\资料",Directories=1434,Files=5621,Ignored=16,Bytes=40L<<30};
+        string[] titles={"视频","软件安装包","课程资料","旅行照片","归档","应用设置","其他"};
+        int[] sizes={18,10,4,3,2,2,1};
+        for(int i=0;i<titles.Length;i++){
+            string path=Path.Combine(sample.Location,titles[i]);
+            sample.Items.Add(new SpaceEntry(path,true){Files=1854/(i+1),Bytes=(long)sizes[i]<<30});
+            sample.Largest.Add(new SpaceEntry(Path.Combine(path,"示例文件 "+(i+1)+".zip"),false){Bytes=(long)sizes[i]<<28});
+        }
+        sample.Direct=titles.Length;
+        win.current=sample;win.Display();Snap("space",win.view);
+        Verify(win.Field<ListBox>("Results").Items.Count==7&&win.Field<Button>("Explore").IsEnabled,"space analysis displays immediate children");
+        win.Field<Button>("Largest").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        win.Width=660;win.Height=480;Tick();Snap("space-files",win.view);
+        Verify(((SizeLine)win.Field<ListBox>("Results").SelectedItem).Item.PathName.EndsWith("1.zip")&&win.Field<Button>("Explore").IsEnabled,"switch to largest files locally");
+        var pathName=Path.GetFullPath("test");
+        win.LoadPath(pathName);
+        win.Field<Button>("Refresh").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var sw=Stopwatch.StartNew();
+        while(win.pending!=null&&sw.ElapsedMilliseconds<5000)Pump(20);
+        Verify(win.current==sample&&win.Field<Button>("Refresh").IsEnabled,"stop preserves space report");
+        win.LoadPath(pathName);sw.Restart();
+        while(win.pending!=null&&sw.ElapsedMilliseconds<5000)Pump(20);
+        Verify(win.current.Location==pathName&&win.current.Bytes>0&&!busy,"real read-only disk analysis in test folder leaves main window usable");
+        win.Close();
+    }
     void WizardSample(){
         string parent=Path.GetFullPath("test");
-        string dir=Path.Combine(parent,"wizard-"+Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
+        string wizardId=Guid.NewGuid().ToString("N");
+        string dir=TestPaths.Create(wizardId);
         string exe=Path.Combine(dir,"uninstall.exe"),demo=Path.Combine(dir,"demo.exe"),marker=Path.Combine(dir,"wizard-opened");
         try{
             File.Copy(Path.Combine(parent,"MockWizard.exe"),exe);
@@ -278,8 +435,22 @@ partial class MainWindow {
             Navigate(2);Tick();Verify(shown.Count==1&&shown[0].Pick&&list.IsEnabled,"browse during test process");
             while(runningChild&&sw.ElapsedMilliseconds<10000){Tick();Thread.Sleep(25);}
             Verify(File.Exists(marker)&&!runningChild&&!busy&&page==2&&Picks.Count==1&&Picks[0]==expected&&OwnedWindows.Count==0&&Get<Border>("Notice").IsVisible,"wizard exits with inline notice, no rescan, selection intact");
+            Navigate(3);Tick();Click(0,"expand");
+            Verify(row.PendingRemoval&&Get<Button>("RecheckSelected").IsVisible&&Current.Status=="卸载待复查","unfinished wizard can be rechecked in place");
+            Verify(Choices().Contains(14),"pending removals have their own filter");
+            choice=14;Filter();Tick();Click(0,"expand");
+            Verify(shown.Count==1&&Get<Button>("UninstallSelected").Content.ToString()=="重新卸载…","pending view distinguishes recheck from running uninstaller again");
+            File.Delete(marker);File.Delete(exe);
+            Click(0,"recheck");sw.Restart();while(runningChild&&sw.ElapsedMilliseconds<5000)Pump(20);
+            Verify(!runningChild&&data.Contains(row)&&row.RemovalStatus.Contains("主程序仍在")&&!File.Exists(marker),"one remaining file keeps item, recheck does not run wizard");
+            File.Delete(demo);
+            Click(0,"recheck");sw.Restart();while(runningChild&&sw.ElapsedMilliseconds<5000)Pump(20);
+            Verify(!runningChild&&!data.Contains(row)&&data.Count==2&&Picks.Single()==expected&&OwnedWindows.Count==0,"delayed removal updates related items without disturbing picks");
+            Verify(removalItems.Single().Place==dir&&!removalItems.Single().Can&&Get<Button>("NoticeJump").IsVisible,"unknown install folder remains read-only");
+            Get<Button>("NoticeJump").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Tick();
+            Verify(page==7&&choice==15&&shown.Count==1&&Current.Row.Kind=="原安装目录"&&Picks.Single()==expected,"jump to review only the last uninstalled product");
         }finally{
-            if(Path.GetDirectoryName(dir)==parent&&Path.GetFileName(dir).StartsWith("wizard-")&&!runningChild){
+            if(!runningChild&&TestPaths.Owns(dir,wizardId)){
                 foreach(string f in new[]{exe,demo,marker,Path.Combine(dir,"test-only-marker"),Path.Combine(dir,"ui-delay")})if(File.Exists(f))File.Delete(f);
                 Directory.Delete(dir,false);
             }
@@ -303,7 +474,7 @@ partial class MainWindow {
         data.Add(new Row{Tags=QingLi.Tag.Focus|QingLi.Tag.Reg|QingLi.Tag.Web,Name="Quark",Op=Op.Key,Brand="夸克浏览器",Kind="厂商注册表"});
         data.Add(new Row{Tags=QingLi.Tag.Reg|QingLi.Tag.Web,Name="360se6",Brand="360 / 奇虎",Kind="厂商注册表",Tip="有关联软件"});
         data.Add(new Row{Tags=QingLi.Tag.Reg|QingLi.Tag.Web,Name="360ChromeX",Brand="360 / 奇虎",Kind="厂商注册表",Op=Op.Key});
-        data.Add(new Row{Tags=QingLi.Tag.Focus|QingLi.Tag.Web|QingLi.Tag.Reg,Name=@"Microsoft\Edge  ·  HomepageLocation",Kind="浏览器策略",Tip="先核实"});
+        data.Add(new Row{Tags=QingLi.Tag.Focus|QingLi.Tag.Web|QingLi.Tag.Reg,Name=@"Microsoft\Edge  ·  HomepageLocation",Kind="浏览器策略",BrowserCheck=true,Tip="先核实"});
         var a=new Root(@"C:\Users\Demo\AppData\Local\360se6\User Data\Default\Cache","360se6  ·  Default  ·  Cache",Mode.Cache);
         data.Add(new Row{Tags=QingLi.Tag.Focus|QingLi.Tag.Junk|QingLi.Tag.Web,Name=a.Name,Place=a.Path,Area=a,Op=Op.Files,Parts=new List<Piece>(),Kind="浏览器缓存",Bytes=232498265,Why="仅含超过 24 小时的指定缓存。建议先关闭相关软件，缓存可能会重建。",Detail="共 1,327 个文件，221.7 MB。"});
         data.Add(new Row{Tags=QingLi.Tag.Focus|QingLi.Tag.Junk,Name="KuaiZip",Area=new Root("x","",Mode.Leftover),Op=Op.Files,Kind="厂商残留候选",Bytes=18765432});

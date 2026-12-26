@@ -28,6 +28,16 @@ sealed class Entry : INotifyPropertyChanged {
     static Visibility If(bool b){return b?Visibility.Visible:Visibility.Collapsed;}
     public Visibility Selectable {get{return If(Row.Can);}}
     public Visibility LockVisible {get{return If(Row.Locked);}}
+    public string RemovalLabel {get{return Row.PendingRemoval?"重新卸载…":"卸载";}}
+    public Visibility BrowserPageVisible {get{return If(Row.BrowserPage!="");}}
+    public string BrowserPageLabel {get{return Row.PolicyRow?"复制策略页地址":Row.Kind=="浏览器扩展"?"复制扩展页地址":"复制设置页地址";}}
+    public string BrowserPageTip {get{return Row.BrowserPage+"   粘贴到浏览器地址栏";}}
+    public Visibility RepairVisible {get{return If(Row.CanRepair);}}
+    public Visibility CanRecheck {get{return If(Row.PendingRemoval);}}
+    public void SyncRemoval(){
+        foreach(string field in new[]{"CanRecheck","RemovalLabel","Status","StatusColor","Diagnosis","AdviceTitle","Advice"})Change(field);
+    }
+    public Visibility HasRelations {get{return If(Relations.Available(Row));}}
     public Visibility HasRemoval {get{return If(Row.Remove!=null);}}
     public Visibility CanMoveTree {get{return If(Row.Whole&&Row.Can);}}
     public Visibility HasDir {get{return If(!String.IsNullOrEmpty(DirectoryPath));}}
@@ -41,7 +51,7 @@ sealed class Entry : INotifyPropertyChanged {
         if(Row.Kind.EndsWith("目录")&&Row.Place.Length>3&&Row.Place[1]==':')return Row.Place;
         return "";
     }}
-    public string Location {get{return Row.LinkTarget!=""?Row.Place:Row.ProgramFile!=""?Row.ProgramFile:Row.Folder!=""?Row.Folder:Row.Place;}}
+    public string Location {get{return Row.LocationSpot!=null&&Row.ProgramFile==""&&Row.Folder==""?Row.LocationSpot.EditorPath:Row.LinkTarget!=""?Row.Place:Row.ProgramFile!=""?Row.ProgramFile:Row.Folder!=""?Row.Folder:Row.Place;}}
     public string Line {get{
         string text=Location;
         if(text==""||text==Row.Name)text=Row.Brand!=""?Row.Brand:Row.Kind;
@@ -49,13 +59,16 @@ sealed class Entry : INotifyPropertyChanged {
         return text.Replace('\r',' ').Replace('\n',' ');
     }}
     public string Status {get{
+        if(Row.PendingRemoval)return "卸载待复查";
         if(Row.Locked)return "需管理员权限";
         if(Row.Broken)return "目标缺失";
         if(Row.Whole)return Row.Can?"疑似残留  ·  "+Row.Size:"残留  ·  需管理员";
         if(Row.Op==Op.Files&&Row.Can)return Row.Size;
         if(Row.Op==Op.Stored)return Row.Bytes>0?Row.Size:Row.Kind;
         if(Row.Unregistered)return Row.Remove!=null?"未登记  ·  可卸载":"未登记";
-        if(Row.BrowserCheck&&Row.Op==Op.Value)return "可备份移除";
+        if(Row.Op==Op.BrowserLink)return "可修复网址";
+        if(Row.CanRepair)return Row.Tip=="导航网址"?"导航网址  ·  可修复":"可手动修复";
+        if(Row.PolicyRow)return "仅查看";
         if(Row.Remove!=null)return Row.Kind=="隐藏卸载项"?"隐藏  ·  可卸载":"可卸载";
         if(Row.Missing&&!Row.Can&&Row.Action=="仅查看")return "路径失效";
         return Row.Action=="仅查看"?Row.Kind:Row.Action;
@@ -67,14 +80,19 @@ sealed class Entry : INotifyPropertyChanged {
             if(Row.Folder.IndexOf(@"\Start Menu\",StringComparison.OrdinalIgnoreCase)>=0)dir="开始菜单";
             return dir+"   ·   "+Path.GetFileName(Row.Place);
         }
+        if(Row.PolicyRow)return (Row.RegistrySource.Machine?"整台电脑":"当前账户")+"   ·   "+Sys.Plain(Row.RegistrySource.Value)
+            +(Row.RegistrySource.Key.IndexOf(@"\Recommended",StringComparison.OrdinalIgnoreCase)>=0?"   ·   推荐":"");
+        if(Row.Kind=="浏览器偏好")return Row.BrowserProduct+"   ·   "+Path.GetFileName(Path.GetDirectoryName(Row.Place))+"   ·   "+Row.Kind;
+        if(Row.Kind=="浏览器扩展")return Row.Why;
         if(Row.BrowserCheck)return Row.Kind+"   ·   "+Row.Place;
         return Line;
     }}
-    public string StatusColor {get{return Row.Locked?"#806139":Row.Missing?"#2465AD":"#616A78";}}
+    public string StatusColor {get{return Row.Locked||Row.PendingRemoval?"#896009":Row.Missing?"#2465AD":"#616A78";}}
     public string Subtitle {get{return Row.LinkTarget!=""?"Windows 快捷方式":Row.Kind+(Row.Brand==""?"":"   ·   "+Row.Brand);}}
-    public string LocationLabel {get{return Row.LinkTarget!=""?"快捷方式位置":Row.Op==Op.Stored?"原始位置":Row.ProgramFile!=""?"程序路径":Registry?"注册表位置":"所在位置";}}
-    public string SecondLabel {get{return Row.LinkTarget!=""?"原目标":Row.Remove!=null?(Row.Remove.Msi?"产品编号":"卸载程序"):Row.Links!=null?"快捷方式":"占用空间";}}
+    public string LocationLabel {get{return Row.PolicyRow?"注册表地址栏路径":Row.LinkTarget!=""?"快捷方式位置":Row.Op==Op.Stored?"原始位置":Row.ProgramFile!=""?"程序路径":Registry?"注册表位置":"所在位置";}}
+    public string SecondLabel {get{return Row.PolicyRow?"右侧值名":Row.LinkTarget!=""?"原目标":Row.Remove!=null?(Row.Remove.Msi?"产品编号":"卸载程序"):Row.Links!=null?"快捷方式":"占用空间";}}
     public string SecondValue {get{
+        if(Row.PolicyRow)return Sys.Plain(Row.RegistrySource.Value);
         if(Row.LinkTarget!="")return Row.LinkTarget;
         if(Row.Remove!=null)return Row.Remove.Msi?Row.Remove.Product:Row.Remove.Exe;
         if(Row.Links!=null&&Row.Links.Count>0)return Row.Links[0].Replace("  →  "+Location,"");
@@ -82,6 +100,7 @@ sealed class Entry : INotifyPropertyChanged {
     }}
     public Visibility HasSecond {get{return If(SecondValue!="");}}
     public string Diagnosis {get{
+        if(Row.PendingRemoval)return Row.RemovalStatus;
         if(Row.Broken)return "目标程序已不存在";
         if(Row.Remove!=null)return (Row.Unregistered?"未找到卸载登记，已找到目录内的卸载程序。":Row.Remove.Msi?"已匹配本机 Windows Installer 产品。":"已找到卸载程序，运行前会核对文件来源。")+
             (Row.Links!=null&&Row.Links.Count>0?"\r\n快捷方式　"+Row.Links[0].Replace("  →  "+Location,""):"");
@@ -89,9 +108,13 @@ sealed class Entry : INotifyPropertyChanged {
         return Row.Action;
     }}
     public string AdviceTitle {get{
+        if(Row.MutedId!="")return "只影响软件提示";
+        if(Row.PendingRemoval)return "等待卸载完成";
         if(Row.Locked)return "需要管理员权限";
         if(Row.Broken)return "仅移走快捷方式";
-        if(Row.BrowserCheck)return Row.Op==Op.Value?"仅处理选中的网址":"核对生效来源";
+        if(Row.Op==Op.BrowserLink)return "保留快捷方式";
+        if(Row.BrowserPage!=""&&!Row.PolicyRow)return "在浏览器中核对";
+        if(Row.BrowserCheck)return Row.CanRepair?"只移除这一条网址":"核对生效来源";
         if(Row.Remove!=null)return "卸载前请确认";
         if(Row.Whole)return "整目录隔离";
         if(Row.Op==Op.Stored)return "保留恢复记录";
@@ -101,7 +124,10 @@ sealed class Entry : INotifyPropertyChanged {
     }}
     public string AdviceBackground {get{return Row.Locked?"#FFF1DD":"#EDF3FB";}}
     public string Advice {get{
-        if(Row.Locked)return "请关闭助手，用同一管理员账户打开解压目录下的「清理助手.exe」，确认 Windows 权限请求。";
+        if(Row.MutedId!="")return "此操作不会停止安全检查。软件登记或路径发生变化后，相关提示可能再次出现。";
+        if(Row.PendingRemoval)return "等所有向导关闭后，点「复查卸载结果」。只核对这款软件，不会再次启动卸载。";
+        if(Row.Locked&&Row.BrowserCheck)return "本项作用于整台电脑。请用同一账户运行根目录的管理员版清屿，重新检查后再修复。";
+        if(Row.Locked)return "请关闭清屿，用同一管理员账户打开解压目录下的「清屿.exe」，确认 Windows 权限请求。";
         if(Row.Broken)return "保留原程序目录和个人文件。可在「隔离与恢复」中找回已隔离的快捷方式。";
         if(Row.Remove!=null)return "请先保存工作。卸载由软件自己的向导完成，无法通过隔离区撤销。";
         if(Row.Op==Op.Stored)return "恢复不会覆盖同名项目。永久删除后无法撤销。";
@@ -183,7 +209,7 @@ sealed class Entry : INotifyPropertyChanged {
 partial class MainWindow {
     Window Dialog(string heading,string info,string action=null,bool danger=false,string notice=null){
         var screen=SystemParameters.WorkArea;
-        var d=new Window{Title="清理助手",Owner=this,Icon=Icon,Width=Math.Min(screen.Width,650),Height=Math.Min(screen.Height,action==null?506:490),
+        var d=new Window{Title="清屿",Owner=this,Icon=Icon,Width=Math.Min(screen.Width,650),Height=Math.Min(screen.Height,action==null?506:490),
             MinWidth=Math.Min(screen.Width,380),MinHeight=Math.Min(screen.Height,315),Background=Brushes.White,FontFamily=System.Windows.Documents.TextElement.GetFontFamily(root),FontSize=14,
             WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false};
         var frame=new DockPanel{Background=Brushes.White};

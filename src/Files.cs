@@ -111,6 +111,23 @@ static class MoveFile {
             RenameOrDelete(h,dst);
         }
     }
+    // The handle is kept exclusive from validation through the final read-back.
+    // Updating its bytes in place preserves the original ACL, streams and file identity.
+    public static FileStream OpenShortcut(string src){
+        if(!Sys.Safe(src)||!src.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase))
+            throw new IOException("快捷方式路径异常。");
+        var h=CreateFile(src,0xC0000000,0,IntPtr.Zero,3,0x80200000,IntPtr.Zero);
+        try{
+            if(h.IsInvalid)throw new Win32Exception();
+            Info i;
+            if(!GetFileInformationByHandle(h,out i))throw new Win32Exception();
+            if(i.Links!=1||i.Hi!=0||i.Lo<76||i.Lo>1048576||
+                (i.Attr&(uint)(FileAttributes.ReparsePoint|FileAttributes.ReadOnly|FileAttributes.System|FileAttributes.Offline|FileAttributes.Directory))!=0)
+                throw new IOException("快捷方式含链接、受保护或大小异常。");
+            CheckPath(h,src);
+            return new FileStream(h,FileAccess.ReadWrite);
+        }catch{h.Dispose();throw;}
+    }
     public static void VerifyLeaf(string src){
         using(var h=CreateFile(src,0x80,7,IntPtr.Zero,3,0x00200000,IntPtr.Zero)){
             if(h.IsInvalid)throw new Win32Exception();

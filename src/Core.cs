@@ -12,26 +12,39 @@ using System.Windows.Forms;
 
 namespace QingLi {
 [Flags] enum Tag { None=0, Focus=1, Junk=2, Reg=4, App=8, Hidden=16, Back=32, Web=64, Notes=128, Vault=256, All=511 }
-enum Op { Info, Files, Key, Value, Stored }
+enum Op { Info, Files, Key, Value, Stored, BrowserLink }
 enum Mode { Temp, Crash, Cache, Leftover, Folder, Link }
 
 class Row {
+    public Row Copy(){return (Row)MemberwiseClone();}
     public string Name="", Kind="", Place="", Why="", Tip="", Brand="", Detail="", Stamp="";
     public Tag Tags;
     public Op Op;
     public Root Area;
     public List<Piece> Parts;
     public List<string> Subdirs;
-    public string LinkTarget="";
+    public string LinkTarget="",MutedId="";
+    // Structured evidence for the read-only relationship view. Never used to authorize cleanup.
+    public string[] Targets;
+    public string EvidenceSource="";
     public bool Broken {get{return Area!=null&&Area.Mode==Mode.Link;}}
     public bool Locked {get{return !Can&&(Op!=Op.Info&&SystemWide||Tip=="需管理员");}}
     public bool Whole {get{return Area!=null&&Area.Mode==Mode.Folder;}}
     public string Hash;
     public RegSpot Reg;
+    // A displayed location does not by itself grant permission to modify it.
+    public RegSpot RegistrySource;
+    public RegSpot LocationSpot {get{return RegistrySource??Reg??(Backup==null?null:Backup.Reg);}}
+    public bool PolicyRow {get{return BrowserCheck&&RegistrySource!=null;}}
+    public bool CanRepair {get{return Can&&(Op==Op.BrowserLink||PolicyRow&&Op==Op.Value&&Rules.BrowserValue(Reg));}}
+    public string BrowserPage="",BrowserHost="",BrowserProduct="";
+    public bool LinkRepair {get{return Op==Op.BrowserLink||Backup!=null&&Backup.LinkFile!="";}}
     public long Bytes;
     public bool Pick=false, SystemWide, Missing;
     public Bundle Backup;
     public Removal Remove;
+    public string RemovalStatus="";
+    public bool PendingRemoval {get{return Remove!=null&&RemovalStatus!="";}}
     public string Folder="", ProgramFile="";
     public bool Unregistered, Registered, Restricted, BrowserCheck;
     public List<string> Links;
@@ -44,6 +57,7 @@ class Row {
     public string Action { get {
         if (Remove!=null)return "卸载…";
         if (Op!=Op.Info && !Can) return "需管理员";
+        if (Op==Op.BrowserLink)return "可修复快捷方式";
         if (BrowserCheck&&Op==Op.Value)return "可备份移除";
         if (Broken) return "失效快捷方式";
         if (Whole) return "可隔离目录";
@@ -56,7 +70,7 @@ class Row {
         get { return Name + "  ·  " + Kind + (Brand==""?"":"  ·  "+Brand) + "\r\n" + Why + "\r\n" + Place +
              Extra + (Detail==""?"":"\r\n"+Detail) + (Op!=Op.Info && !Can ? "\r\n需使用同一个账户以管理员身份运行。":""); }
     }
-    public string SearchText { get { return Name+" "+Kind+" "+Brand+" "+Place+" "+Why+" "+Detail+" "+Action+" "+Extra+(Unregistered?" 未登记":"")+(Missing?" 路径失效":""); } }
+    public string SearchText { get { return Name+" "+Kind+" "+Brand+" "+Place+" "+Why+" "+Detail+" "+Action+" "+Extra+" "+RemovalStatus+(PendingRemoval?" 待复查":"")+(Unregistered?" 未登记":"")+(Missing?" 路径失效":""); } }
     public string Size { get {return Op==Op.Files || Bytes>0 ? Sys.Size(Bytes) : "—";} }
 }
 class Piece {
@@ -77,7 +91,16 @@ class RegSpot {
     public string Key, Value;
     public RegSpot(bool m,bool w,string key,string value=null){Machine=m; Wow=w; Key=key; Value=value;}
     public RegistryKey Hive(){return RegistryKey.OpenBaseKey(Machine?RegistryHive.LocalMachine:RegistryHive.CurrentUser,Wow? RegistryView.Registry32:RegistryView.Registry64);}
-    public string Label { get {return (Machine?"HKLM":"HKCU")+(Wow?" (32 位)":" (64 位)")+"\\"+Key+(Value==null?"":"  →  "+Value);} }
+    public string EditorPath {get{
+        // Only the redirected HKLM software branches scanned here need WOW6432Node.
+        string actual=Key;
+        if(Machine&&Wow&&Key.StartsWith(@"Software\",StringComparison.OrdinalIgnoreCase)
+           &&!new[]{@"Software\Policies\",Rules.Classes,Rules.AP,@"Software\Clients\",@"Software\Microsoft\Windows\CurrentVersion\Policies\"}
+             .Any(prefix=>Key.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)))
+            actual=@"Software\WOW6432Node\"+Key.Substring(9);
+        return (Machine?@"HKEY_LOCAL_MACHINE\":@"HKEY_CURRENT_USER\")+actual;
+    }}
+    public string Label {get{return EditorPath+(Value==null?"":"  →  "+Sys.Plain(Value));}}
 }
 static class Sys {
     public static readonly StringComparer Eq=StringComparer.OrdinalIgnoreCase;

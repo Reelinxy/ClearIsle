@@ -2,13 +2,13 @@
 Set-Location $PSScriptRoot
 $target=New-Item -ItemType Directory -Force -Path '.\fixture-src'
 foreach ($f in Get-ChildItem ..\src\*.cs) {
-  if ($f.Name -notin 'Core.cs','Files.cs','Registry.cs','Vault.cs','Scan.cs','Discovery.cs','Uninstall.cs','Shortcut.cs','Folders.cs','Updates.cs','Browser.cs') {continue}
+  if ($f.Name -notin 'Core.cs','Files.cs','Registry.cs','Vault.cs','Scan.cs','Discovery.cs','Uninstall.cs','Shortcut.cs','Folders.cs','Updates.cs','Browser.cs','BrowserLinks.cs','Locations.cs','Space.cs','Relations.cs','Snapshots.cs','LocalRecords.cs','SnapshotCapture.cs','SnapshotLocations.cs','Reports.cs','FocusRules.cs') {continue}
   $s=[System.IO.File]::ReadAllText($f.FullName)
   $s=$s.Replace('return RegistryKey.OpenBaseKey(Machine?RegistryHive.LocalMachine:RegistryHive.CurrentUser,Wow? RegistryView.Registry32:RegistryView.Registry64);','return Registry.CurrentUser.CreateSubKey(Fixture.key);')
-  $s=$s.Replace('return Environment.GetFolderPath(folder,Environment.SpecialFolderOption.DoNotVerify);','return Path.Combine(Fixture.home,folder.ToString());')
+  $s=$s.Replace('return Environment.GetFolderPath(folder,Environment.SpecialFolderOption.DoNotVerify);','return folder==Environment.SpecialFolder.UserProfile?Fixture.home:Path.Combine(Fixture.home,folder.ToString());')
   if ($f.Name -eq 'Core.cs' -and (
         -not $s.Contains('return Registry.CurrentUser.CreateSubKey(Fixture.key);') -or
-        -not $s.Contains('return Path.Combine(Fixture.home,folder.ToString());') -or
+        -not $s.Contains('return folder==Environment.SpecialFolder.UserProfile?Fixture.home:Path.Combine(Fixture.home,folder.ToString());') -or
         $s.Contains('RegistryKey.OpenBaseKey(') -or $s.Contains('Environment.GetFolderPath('))) {
       throw 'Test paths or registry roots are not isolated. No tests were started.'
   }
@@ -21,9 +21,13 @@ foreach ($f in Get-ChildItem ..\src\*.cs) {
     $s=$s.Replace('!SystemWide || Sys.Admin','!SystemWide || Sys.Admin || Fixture.simulatedMachine')
   }
   if ($f.Name -eq 'Browser.cs') {
-    $s=$s.Replace('public static bool Unmanaged(){','public static bool Unmanaged(){return !Fixture.managed;} static bool Unused(){')
+    $s=$s.Replace('public static string ManagementBlock(){','public static string ManagementBlock(){return Fixture.managed?"managed":"";} static string Unused(){')
+    if(-not $s.Contains('Fixture.managed?')){throw 'Managed device simulation missing'}
   }
-  if ($f.Name -eq 'Scan.cs') { $s=$s.Replace('partial class Scanner {','partial class Scanner {
+  if ($f.Name -eq 'Scan.cs') {
+    $s=$s.Replace('EachHive(Apps);StoreApps();Processes();Services();Tasks();EachHive(Start);StartupDirs();CheckVendorPaths(targets);','EachHive(Apps);EachHive(Start);incomplete=Fixture.simulateIncomplete;')
+    if(-not $s.Contains('incomplete=Fixture.simulateIncomplete;')){throw 'Activity tests require redirection'}
+    $s=$s.Replace('partial class Scanner {','partial class Scanner {
     public void TestFolder(Root a,string active,bool partial=false){
         incomplete=partial;
         if(active!="")Record(Sys.Cat(active),active,"模拟进程"+active);
@@ -48,8 +52,8 @@ foreach ($f in Get-ChildItem ..\src\*.cs) {
 $cc="$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 & $cc /nologo /platform:x64 /optimize+ /codepage:65001 /target:winexe /out:MockWizard.exe SimulatedUninstaller.cs
 if($LASTEXITCODE -ne 0){throw 'failed compiling test double'}
-$inputs=@('Core','Files','Registry','Vault','Scan','Discovery','Uninstall','Shortcut','Folders','Updates','Browser') | ForEach-Object {Join-Path $target.FullName "$_.cs"}
-& $cc /nologo /platform:x64 /optimize+ /codepage:65001 /r:System.Web.Extensions.dll /r:System.Security.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Microsoft.CSharp.dll /out:Fixture.exe /main:Fixture @inputs Fixture.cs
+$inputs=@('Core','Files','Registry','Vault','Scan','Discovery','Uninstall','Shortcut','Folders','Updates','Browser','BrowserLinks','Locations','Space','Relations','Snapshots','LocalRecords','SnapshotCapture','SnapshotLocations','Reports','FocusRules') | ForEach-Object {Join-Path $target.FullName "$_.cs"}
+& $cc /nologo /platform:x64 /optimize+ /codepage:65001 /r:System.Web.Extensions.dll /r:System.Security.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Microsoft.CSharp.dll /out:Fixture.exe /main:Fixture @inputs Fixture.cs HistoryChecks.cs TestPaths.cs
 if($LASTEXITCODE -ne 0){throw 'build failed'}
 & .\Fixture.exe
 if($LASTEXITCODE -ne 0){throw 'tests failed'}

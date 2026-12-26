@@ -15,6 +15,7 @@ partial class MainWindow {
             Show("SortText",w>=540);
             Show("BrokenShortcut",w>=620&&!String.IsNullOrEmpty(Get<Button>("BrokenFilter").Content as string));
             compactCenter=w<465;
+            if(page==6&&choice==12)Show("PageChecks",!compactCenter);
             Show("Shortcuts",!compactCenter&&!busy&&shown.Count>0&&choice!=10&&choice!=13&&!BatchMissing&&(Software||page==2));
             var clear=Get<Button>("Clear");
             clear.Content=compactCenter?"清空":"清空勾选";
@@ -24,6 +25,21 @@ partial class MainWindow {
             Get<Button>("Review").Padding=Get<Button>("Purge").Padding=clear.Padding=compactCenter?new Thickness(6,4,6,4):new Thickness(12,4,12,4);
         };
         list.SelectionChanged+=delegate{SyncInspector();};
+    }
+    string FocusLabel(Row row){return focusRules.Matches(row)?"恢复重点关注":"忽略此软件提示";}
+    void ToggleFocus(Row row){
+        if(row==null||busy||runningChild||FocusRules.Id(row)=="")return;
+        bool ignore=!focusRules.Matches(row);
+        if(ignore&&!Ask("忽略「"+row.Name+"」的提示？",
+            "只在「重点关注」中隐藏当前软件记录。软件与卸载、浏览器、快照和其他页面仍正常显示。不会放行任何清理操作。\r\n\r\n可在「重点关注 → 忽略名单」恢复。","忽略提示"))return;
+        try{
+            focusRules.Set(row,ignore);
+            InstallResults(data);SyncInspector();
+            Report(ignore?"已忽略此软件提示，可在「重点关注 → 忽略名单」恢复。":"已移除这条忽略记录。");
+        }catch(Exception ex){
+            focusRules.Load();InstallResults(data);
+            Report("无法保存忽略名单，已重新核对。",ex.Message,true);
+        }
     }
     void ToggleInspector(){
         if(Get<Border>("Inspector").IsVisible)HideInspector();
@@ -35,6 +51,9 @@ partial class MainWindow {
     }
     void SyncInspector(){
         var panel=Get<Border>("Inspector");
+        var app=Current==null?null:Current.Row;
+        Show("IgnoreFocus",FocusRules.Id(app)!="");
+        if(app!=null)Get<Button>("IgnoreFocus").Content=FocusLabel(app);
         if(panel.DataContext!=Current){
             panel.DataContext=Current;
             Get<ScrollViewer>("InspectorScroll").ScrollToTop();

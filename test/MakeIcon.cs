@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Drawing;
@@ -10,15 +10,12 @@ class MakeIcon {
     }
     public static void Mark(Graphics g,Rectangle r){
         var state=g.Save();g.SmoothingMode=SmoothingMode.AntiAlias;
-        g.TranslateTransform(r.X,r.Y);g.ScaleTransform(r.Width/64f,r.Height/64f);
-        using(var fill=new LinearGradientBrush(new Point(10,0),new Point(50,66),Color.FromArgb(67,179,255),Color.FromArgb(30,73,226)))
-        using(var shape=Curve(new Rectangle(0,0,63,63),16))g.FillPath(fill,shape);
-        using(var p=new Pen(Color.White,6f)){p.LineJoin=LineJoin.Round;p.StartCap=p.EndCap=LineCap.Round;
-            g.DrawLines(p,new[]{new Point(14,33),new Point(26,45),new Point(47,23)});}
-        using(var b=new SolidBrush(Color.FromArgb(190,242,255))){
-            g.FillPolygon(b,new[]{new Point(24,8),new Point(27,16),new Point(35,19),new Point(27,22),new Point(24,30),new Point(21,22),new Point(13,19),new Point(21,16)});
-            g.FillEllipse(b,44,40,7,7);
-        }
+        // Matches the 100-unit ClearIsle paper boat on the profile.
+        g.TranslateTransform(r.X,r.Y);g.ScaleTransform(r.Width/100f,r.Height/100f);
+        using(var fill=new SolidBrush(Color.FromArgb(102,204,255)))
+        using(var shape=Curve(new Rectangle(0,0,100,100),23))g.FillPath(fill,shape);
+        g.FillPolygon(Brushes.White,new[]{new Point(31,45),new Point(49,21),new Point(66,43),new Point(49,50)});
+        g.FillPolygon(Brushes.White,new[]{new Point(12,44),new Point(49,56),new Point(88,38),new Point(71,74),new Point(30,74)});
         g.Restore(state);
     }
 

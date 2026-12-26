@@ -38,7 +38,7 @@ partial class Scanner {
         Stage(23,"检查计划任务",Tasks);
         Stage(32,"检查自启动与程序路径",delegate{EachHive(Start);StartupDirs();});
         Stage(39,"查找快捷方式和磁盘程序",Discover);
-        Stage(42,"检查浏览器策略与扩展",delegate{EachHive(Policies);EachHive(Associations);Browsers();});
+        Stage(42,"检查浏览器策略与扩展",delegate{ReadPolicies(false);EachHive(Associations);Browsers();});
         Stage(57,"核对厂商注册表",delegate{EachHive(VendorKeys);});
         Stage(68,"检查常用安装目录",Dirs);
         Stage(78,"计算可隔离的文件",delegate{foreach(Root a in Rules.Standard())FileGroup(a);});
@@ -48,13 +48,30 @@ partial class Scanner {
         if(noteCount>120)rows.Add(new Row{Tags=Tag.Notes,Kind="扫描提示",Name="另有 "+(noteCount-120)+" 条提示未列出",Place="扫描范围",Why="可使用原账户的管理员权限重扫。"});
         return rows.OrderByDescending(r=>r.Tags==Tag.Vault?100:(r.Tags&Tag.Focus)!=0&&r.Links!=null?96:(r.Tags&Tag.Focus)!=0&&r.Remove!=null?92:(r.Tags&Tag.Focus)!=0?(r.Kind=="软件登记"||r.Kind=="隐藏卸载项"?85:80):r.Remove!=null?72:r.Links!=null?68:(r.Tags&Tag.Hidden)!=0?60:r.Can?50:0).ThenByDescending(r=>r.Tags==Tag.Vault?0:r.Bytes).ToList();
     }
-    public bool Recheck(IEnumerable<Row> picked){
-        var targets=picked.Where(r=>r.Brand!=""&&(r.Op==Op.Key&&Rules.IsVendor(r.Reg) || r.Op==Op.Files&&(r.Area.Mode==Mode.Leftover||r.Whole))).ToArray();
-        if(targets.Length==0)return true;
+    void VendorActivity(Row[] targets,IEnumerable<Row> known){
         EachHive(Apps);StoreApps();Processes();Services();Tasks();EachHive(Start);StartupDirs();CheckVendorPaths(targets);
-        return !incomplete && !targets.Any(t=>t.Area==null?Blocked(t.Brand,t.Name)!="":FolderBlock(t.Area)!="");
+        foreach(var app in known){
+            Check();
+            if(app.ProgramFile!=""&&Removal.RealFile(app.ProgramFile))
+                Signal(app.Name,app.ProgramFile,DirOf(app.ProgramFile));
+        }
     }
-    
+    public Dictionary<Row,string> Recheck(IEnumerable<Row> picked,IEnumerable<Row> known){
+        var blocks=new Dictionary<Row,string>();
+        var targets=picked.Where(r=>r.Op==Op.Key&&Rules.IsVendor(r.Reg)||r.Op==Op.Files&&r.Area!=null&&(r.Area.Mode==Mode.Leftover||r.Whole)).ToArray();
+        if(targets.Length==0)return blocks;
+        try{VendorActivity(targets,known);}
+        catch(OperationCanceledException){throw;}
+        catch(Exception ex){
+            foreach(var t in targets)blocks[t]="无法核实软件状态。"+Sys.Plain(ex.Message);
+            return blocks;
+        }
+        foreach(var t in targets){
+            string reason=t.Brand==""?"缺少厂商信息，请重新扫描。":t.Area==null?Blocked(t.Brand,t.Name):FolderBlock(t.Area);
+            if(reason!="")blocks[t]=reason;
+        }
+        return blocks;
+    }
     void Add(Row r){
         if(r.Brand!=""){r.Tags|=Tag.Focus;if(r.Brand.Contains("浏览器")||r.Brand=="世界之窗"||Regex.IsMatch(r.Name,@"浏览器|360se|360chrome|2345explorer|browser",RegexOptions.IgnoreCase))r.Tags|=Tag.Web;}
         rows.Add(r);
@@ -84,7 +101,7 @@ partial class Scanner {
                     var spot=new RegSpot(m,w,Rules.Un+"\\"+sub);
                     string why=hidden?"标记为 SystemComponent=1，卸载列表可能不显示。常见于驱动和运行库，先核实用途。":noname?"缺少显示名称，普通软件列表中可能看不到。":"有卸载登记。确认不用时，先去系统设置卸载，重启后再扫描。";
                     var app=new Row{Name=title,Brand=b,Kind=hidden?"隐藏卸载项":noname?"无名称登记":"软件登记",Tags=Tag.App|((hidden||noname)?Tag.Hidden:0)|(Regex.IsMatch(title,"browser|浏览器|Firefox|Chrome|Edge",RegexOptions.IgnoreCase)?Tag.Web:0),
-                        Place=spot.Label,Why=why,Tip=hidden||noname?"先核实":"系统卸载",Detail="发布者  "+(pub==""?"未知":pub)+"    版本  "+(ver==""?"未知":ver)+(folder==""?"":"    位置  "+folder)};
+                        RegistrySource=spot,Place=spot.Label,Why=why,Tip=hidden||noname?"先核实":"系统卸载",Detail="发布者  "+(pub==""?"未知":pub)+"    版本  "+(ver==""?"未知":ver)+(folder==""?"":"    位置  "+folder)};
                     try{Register(app,spot,k,folder,icon,un,hidden||noname);}catch{app.Tip="需核对";app.Why="无法安全解析卸载登记。";}
                     Add(app);
                 }}catch(Exception e){incomplete=true;Note("卸载项 "+sub,e.Message);}
@@ -127,13 +144,13 @@ partial class Scanner {
                 Record(b,name+" "+path,"运行进程「"+name+"」");
                 if((path==""||Sys.Inside(path,Sys.Win))&&b=="")continue;
                 if(!seen.Add("p"+name+path))continue;
-                Evidence("运行进程",name,b,path,"正在运行，相同路径的进程已合并。",false);
+                Evidence("运行进程",name,b,path,"正在运行，相同路径的进程已合并。",false,"",path);
             }catch(InvalidOperationException){}catch(Exception){skipped++;}}
         }
     }
-    void Evidence(string kind,string name,string brand,string path,string why,bool hidden){
+    void Evidence(string kind,string name,string brand,string path,string why,bool hidden,string source,params string[] targets){
         bool temp=Regex.IsMatch(path,@"\\(Temp|Downloads|回收站|\$Recycle\.Bin)\\",RegexOptions.IgnoreCase);
-        Add(new Row{Kind=kind,Name=Sys.Plain(name),Place=path==""?"未取得本地路径":Sys.Plain(path),Brand=brand,
+        Add(new Row{Kind=kind,Targets=targets,EvidenceSource=source,Name=Sys.Plain(name),Place=path==""?"未取得本地路径":Sys.Plain(path),Brand=brand,
             Tags=Tag.Back|(hidden?Tag.Hidden:0)|(temp?Tag.Focus:0),Why=why+(temp?" 路径位于临时、下载或回收目录，请核对来源。":""),Tip=brand!=""||temp?"先核实":"仅查看"});
     }
     void Services(){
@@ -149,7 +166,7 @@ partial class Scanner {
                     string startup=Sys.Read(svc,"Start");
                     string mode=startup=="2"?"自动":startup=="3"?"按需":startup=="4"?"禁用":"系统";
                     Evidence(driver?"驱动登记":"系统服务",title==""||title.StartsWith("@")?n:title,b,p!=""?p:@"HKLM\SYSTEM\CurrentControlSet\Services\"+n,
-                        "服务名 "+n+"，启动类型为"+mode+"。请通过所属软件处理。",false);
+                        "服务名 "+n+"，启动类型为"+mode+"。请通过所属软件处理。",false,@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\"+n,p);
                 }}catch(Exception e){Note(n,e.Message);}
             }
         }
@@ -163,7 +180,7 @@ partial class Scanner {
         }finally{Free(root);Free(service);}
     }
     void WalkTasks(dynamic folder,int depth){
-        if(depth>18)return;
+        if(depth>18){if(snapshotTasks!=null)snapshotTasks.Skip("任务目录层级过深");return;}
         Check();dynamic list=null,subs=null;
         try{
             list=folder.GetTasks(1);
@@ -181,14 +198,19 @@ partial class Scanner {
                             paths.Add(cmd);match+=" "+cmd+" "+arg;
                         }}finally{Free(act);}
                     }
+                    if(snapshotTasks!=null){
+                        string xml=(string)d.XmlText;
+                        CaptureTask(path,name,enabled,hidden,paths,xml??match);
+                        continue;
+                    }
                     string b=Sys.Cat(match);
                     if(b!="" && enabled && paths.Any(x=>!Sys.MissingExe(Environment.ExpandEnvironmentVariables(x.Trim('"')))))Record(b,match,"计划任务「"+name+"」");
                     if(ms && b=="" && !Regex.IsMatch(match,@"\\(AppData|Temp|Downloads)\\",RegexOptions.IgnoreCase))continue;
-                    Evidence(hidden?"隐藏任务":"计划任务",name,b,path+(paths.Count>0?"  →  "+String.Join(" / ",paths):""),(enabled?"已启用":"已禁用")+(hidden?"，任务设置为隐藏。":"。")+"可在任务计划程序中核对。",hidden);
-                }catch(Exception e){Note("计划任务",e.Message);}
+                    Evidence(hidden?"隐藏任务":"计划任务",name,b,path+(paths.Count>0?"  →  "+String.Join(" / ",paths):""),(enabled?"已启用":"已禁用")+(hidden?"，任务设置为隐藏。":"。")+"可在任务计划程序中核对。",hidden,path,paths.Select(x=>Sys.Exe(x)).ToArray());
+                }catch(Exception e){if(snapshotTasks!=null)snapshotTasks.Skip(ReadFailure(e));else Note("计划任务",e.Message);}
                 finally{Free(settings);Free(acts);Free(d);Free(t);}
             }
-        }catch(OperationCanceledException){throw;}catch(Exception e){Note("计划任务目录",e.Message);}
+        }catch(OperationCanceledException){throw;}catch(Exception e){if(snapshotTasks!=null)snapshotTasks.Skip(ReadFailure(e));else Note("计划任务目录",e.Message);}
         finally{Free(list);}
         try{
             subs=folder.GetFolders(0);
@@ -196,7 +218,7 @@ partial class Scanner {
                 dynamic child=subs[n];
                 try{WalkTasks(child,depth+1);}finally{Free(child);}
             }
-        }catch(OperationCanceledException){throw;}catch(Exception e){Note("计划任务子目录",e.Message);}
+        }catch(OperationCanceledException){throw;}catch(Exception e){if(snapshotTasks!=null)snapshotTasks.Skip(ReadFailure(e));else Note("计划任务子目录",e.Message);}
         finally{Free(subs);}
     }
 
@@ -222,7 +244,7 @@ partial class Scanner {
                     bool missing=Sys.MissingExe(exe);
                     if(brand!=""&&!missing)Record(brand,name+" "+cmd,"启动项「"+Sys.Plain(name)+"」");
                     var spot=new RegSpot(m,w,key,name);
-                    var row=new Row{Tags=Tag.Reg|Tag.Back,Brand=brand,Missing=missing,Tip=missing?"需复查":"启动登记",Kind=missing?"失效启动项":"启动项",Name=Sys.Plain(name)==""?"未命名启动项":Sys.Plain(name),Place=spot.Label,
+                    var row=new Row{Targets=new[]{exe},Tags=Tag.Reg|Tag.Back,Brand=brand,Missing=missing,Tip=missing?"需复查":"启动登记",Kind=missing?"失效启动项":"启动项",Name=Sys.Plain(name)==""?"未命名启动项":Sys.Plain(name),RegistrySource=spot,Place=spot.Label,
                         Why=missing?"登记的本地 EXE 路径不存在。请确认程序确已卸载，避免移除待更新的启动项。":"登录启动登记。先通过软件设置或系统启动管理核实。",
                         Detail=exe==""?"命令未展开，保留此项。":"目标  "+exe};
                     if(Regex.IsMatch(cmd,@"\\(Temp|Downloads|AppData\\Local\\Temp)\\",RegexOptions.IgnoreCase)){row.Tags|=Tag.Focus;row.Why+=" 命令涉及临时或下载目录。";}
@@ -244,7 +266,7 @@ partial class Scanner {
                     if(brand!="" && !missing && exe!="")Record(brand,n+" "+exe,"应用路径「"+n+"」");
                     if(!seen.Add("ap"+m+(m?w.ToString():"")+n+"\0"+cmd))continue;
                     var spot=new RegSpot(m,w,Rules.AP+n);
-                    var row=new Row{Tags=Tag.Reg,Name=Sys.Plain(n),Kind="应用路径",Brand=brand,Missing=missing,Tip=missing?"需复查":"有程序路径",Place=spot.Label,Detail="目标  "+(exe==""?"未解析":exe),
+                    var row=new Row{Targets=new[]{exe},Tags=Tag.Reg,Name=Sys.Plain(n),Kind="应用路径",Brand=brand,Missing=missing,Tip=missing?"需复查":"有程序路径",RegistrySource=spot,Place=spot.Label,Detail="目标  "+(exe==""?"未解析":exe),
                         Why=missing?"本地程序路径已失效。确认卸载后可移除对应的 App Paths 项。":"应用路径登记仍存在，请先确认是否还在使用。"};
                     if(missing && k.SubKeyCount==0 && !cmd.Contains("%") && Sys.Eq.Equals(n,Path.GetFileName(exe)) && Sys.Eq.Equals(exe,cmd.Trim('"')))Offer(row,spot);
                     else if(missing)row.Why="路径失效，但有子键、程序名不一致或路径含变量，请核对原登记。";
@@ -260,7 +282,7 @@ partial class Scanner {
             foreach(var p in Directory.GetFiles(dir)){
                 if(Sys.Eq.Equals(Path.GetFileName(p),"desktop.ini"))continue;
                 string b=Sys.Cat(Path.GetFileName(p));Record(b,Path.GetFileName(p),"启动文件「"+Path.GetFileName(p)+"」");
-                Evidence("启动文件夹",Path.GetFileName(p),b,p,"登录时可能执行。未打开快捷方式目标。",false);
+                Evidence("启动文件夹",Path.GetFileName(p),b,p,"登录时可能执行。未打开快捷方式目标。",false,p,p.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase)?Shortcut.Read(p):p);
             }
         }
     }
@@ -297,10 +319,11 @@ partial class Scanner {
     bool DirectoryUsed(string path){
         return installed.Keys.Any(p=>Sys.Eq.Equals(p,path)||Sys.Inside(p,path));
     }
-    void VendorKeys(RegistryKey hive,bool m,bool w){
+    void VendorKeys(RegistryKey hive,bool m,bool w){VendorKeys(hive,m,w,null);}
+    void VendorKeys(RegistryKey hive,bool m,bool w,HashSet<string> only){
         using(var software=hive.OpenSubKey("Software")){
             if(software==null)return;
-            var all=software.GetSubKeyNames().Where(p=>Sys.Cat(p)!="").Concat(Rules.Nested).Distinct(Sys.Eq);
+            IEnumerable<string> all=only==null?software.GetSubKeyNames().Where(p=>Sys.Cat(p)!="").Concat(Rules.Nested).Distinct(Sys.Eq):only;
             foreach(string n in all){
                 Check();try{using(var k=software.OpenSubKey(n)){
                     if(k==null)continue;
@@ -308,7 +331,7 @@ partial class Scanner {
                     var spot=new RegSpot(m,w,"Software\\"+n);
                     if(!seen.Add("v"+m+n+(m?w.ToString():"")))continue;
                     string why=Blocked(b,n);
-                    var row=new Row{Tags=Tag.Reg,Name=n,Brand=b,Kind="厂商注册表",Place=spot.Label,Detail="直接子键 "+k.SubKeyCount+" 个，键值 "+k.ValueCount+" 个。此项包括下属内容。"};
+                    var row=new Row{Tags=Tag.Reg,Name=n,Brand=b,Kind="厂商注册表",RegistrySource=spot,Place=spot.Label,Detail="直接子键 "+k.SubKeyCount+" 个，键值 "+k.ValueCount+" 个。此项包括下属内容。"};
                     if(!Rules.AllowSpot(spot)){row.Tip="范围外";why="仅名称匹配，无法确认整个键都属于目标软件。";}
                     else if(why!="")row.Tip=incomplete?"需复查":"有关联软件";
                     if(why==""){
@@ -329,7 +352,7 @@ partial class Scanner {
                     if(k==null)continue;
                     string id=Sys.Read(k,"ProgId");if(id=="")continue;
                     string brand=Sys.Cat(id);
-                    Add(new Row{Name=protocol+"  →  "+id,Kind="默认打开方式",Brand=brand,Place=new RegSpot(false,false,path).Label,Tags=Tag.Web|Tag.Reg,
+                    Add(new Row{Name=protocol+"  →  "+id,Kind="默认打开方式",Brand=brand,RegistrySource=new RegSpot(false,false,path),Place=new RegSpot(false,false,path).Label,Tags=Tag.Web|Tag.Reg,
                         Why="当前账户的默认关联。如与预期不符，请从系统工具打开「默认应用」修改。",Tip="系统设置"});
                 }
             }
@@ -348,8 +371,8 @@ partial class Scanner {
                         if(!seen.Add("class"+m+path+n+"\0"+exe))continue;
                         bool missing=Sys.MissingExe(exe);
                         var pos=new RegSpot(m,w,path+"\\"+n);
-                        var item=new Row{Name=Sys.Plain(n),Brand=b,Kind=client?"浏览器登记":"程序关联",Tags=Tag.Reg|Tag.Web,Missing=missing,
-                            Place=pos.Label,Detail=exe==""?"未识别出本地程序路径。":"目标  "+exe,
+                        var item=new Row{Targets=new[]{exe},Name=Sys.Plain(n),Brand=b,Kind=client?"浏览器登记":"程序关联",Tags=Tag.Reg|Tag.Web,Missing=missing,
+                            RegistrySource=pos,Place=pos.Label,Detail=exe==""?"未识别出本地程序路径。":"目标  "+exe,
                             Why="请在「系统工具 → 默认应用」中核对。不移除仍有可用程序或无法确认的关联。",Tip=exe==""?"未识别路径":"有关联程序"};
                         if(missing){
                             item.Why="路径失效。确认对应产品已卸载再选。将备份并移除此登记及子键，不改默认应用。";
@@ -367,26 +390,54 @@ partial class Scanner {
             }
         }
     }
+    // The Software\Policies branch is shared between the 32/64-bit views.
+    void ReadPolicies(bool strict){
+        foreach(bool machine in new[]{false,true}){
+            try{using(var h=new RegSpot(machine,false,"").Hive())Policies(h,machine,false);}
+            catch(OperationCanceledException){throw;}
+            catch(Exception e){
+                if(strict)throw;
+                Note(machine?"计算机浏览器策略":"用户浏览器策略",e.Message);
+            }
+        }
+    }
+    static readonly string[] PolicyBrowsers={@"Google\Chrome",@"Microsoft\Edge",@"Chromium",@"Mozilla\Firefox"};
+    static readonly string[] PolicyBranches={"",@"\ExtensionInstallForcelist",@"\RestoreOnStartupURLs",@"\Extensions\Install",@"\Homepage",
+                                        @"\Recommended",@"\Recommended\RestoreOnStartupURLs"};
+    static bool RelevantPolicy(string sub,string key){
+        return (sub!=""&&sub!=@"\Recommended")||Regex.IsMatch(key,"homepage|startup|newtabpage|defaultsearch|extension|proxy",RegexOptions.IgnoreCase);
+    }
     void Policies(RegistryKey hive,bool m,bool w){
-        foreach(string browser in new[]{@"Google\Chrome",@"Microsoft\Edge",@"Chromium",@"Mozilla\Firefox"}){
+        foreach(string browser in PolicyBrowsers){
             string root=@"Software\Policies\"+browser;
-            foreach(string sub in new[]{"",@"\ExtensionInstallForcelist",@"\RestoreOnStartupURLs",@"\Extensions\Install",@"\Homepage"}){
+            foreach(string sub in PolicyBranches){
+                Check();
                 using(var k=hive.OpenSubKey(root+sub)){
                     if(k==null)continue;
                     foreach(string key in k.GetValueNames()){
-                        if(sub==""&&!Regex.IsMatch(key,"homepage|startup|newtabpage|defaultsearch|extension|proxy",RegexOptions.IgnoreCase))continue;
+                        if(!RelevantPolicy(sub,key))continue;
                         string v=Sys.Read(k,key);
-                        if(!seen.Add("web"+m+root+sub+key+v))continue;
-                        string host="";Uri uri;
-                        if(Uri.TryCreate(v,UriKind.Absolute,out uri) && (uri.Scheme=="http"||uri.Scheme=="https"))host=uri.Host;
+                        var spot=new RegSpot(m,w,root+sub,key);
+                        string host=BrowserAudit.Host(v);
                         string b=Sys.Cat(v);
-                        if(InspectPolicy(new RegSpot(m,w,root+sub,key),browser,sub,key,v,host,b))continue;
-                        Add(new Row{BrowserCheck=true,Tags=Tag.Web|Tag.Reg|Tag.Focus,Kind="浏览器策略",Name=browser+"  "+(sub==""?key:sub.Substring(1)),Brand=b,Place=new RegSpot(m,w,root+sub,key).Label,
-                            Why="策略可能控制主页、搜索或扩展。单位设备可能由管理员统一配置，先核实来源。",Detail=host==""?"已隐藏策略内容。":"指向域名  "+host,Tip="先核实"});
+                        if(InspectPolicy(spot,browser,v,b))continue;
+                        Add(new Row{BrowserCheck=true,RegistrySource=spot,Tags=Tag.Web|Tag.Reg|Tag.Focus,Kind="浏览器策略",
+                            BrowserPage=browser==@"Google\Chrome"?"chrome://policy":browser==@"Microsoft\Edge"?"edge://policy":"",
+                            Name=browser.Split('\\').Last()+"  ·  "+Sys.Plain(sub==""?key:sub.Substring(1)+"  "+key),Brand=b,Place=spot.Label,
+                            Why="这是启动模式、搜索、扩展或其他策略。为避免更改无关设置，清屿只修复指定的网页地址。",
+                            Detail=host==""?"请在浏览器策略页核实来源。":"指向域名  "+host,Tip="仅查看"});
                     }
                 }
             }
         }
+    }
+    public List<Row> RefreshPolicies(List<Row> source){
+        ReadPolicies(true);
+        var prior=source.Where(r=>r.PolicyRow&&r.Pick&&r.CanRepair).ToList();
+        foreach(var r in rows.Where(x=>x.CanRepair))
+            r.Pick=prior.Any(old=>Sys.Eq.Equals(old.Place,r.Place)&&old.Hash==r.Hash);
+        // Do not drop unrelated checked entries, preferences, shortcuts, or backups.
+        return rows.Concat(source.Where(r=>!r.PolicyRow)).ToList();
     }
     void Browsers(){
         foreach(string sub in Rules.BrowPaths){
@@ -422,9 +473,12 @@ partial class Scanner {
     void Extensions(string ext,string label,string profile){
         foreach(string dir in Directory.GetDirectories(ext)){
             Check();if(!Sys.Safe(dir)||!Regex.IsMatch(Path.GetFileName(dir),"^[a-p]{32}$"))continue;
-            string last=Directory.GetDirectories(dir).OrderByDescending(v=>v).FirstOrDefault();
+            string last=Directory.GetDirectories(dir).OrderByDescending(ExtensionVersion).ThenByDescending(v=>v).FirstOrDefault();
             if(last==null||!Sys.Safe(last))continue;
-            string title=JsonValue(Path.Combine(last,"manifest.json"),"name");
+            Dictionary<string,object> manifest=null;
+            try{manifest=ReadObject(Path.Combine(last,"manifest.json"),524288);}catch(Exception){}
+            string title=Sys.Plain(Field(manifest,"name") as string);
+            string changes=OverrideSummary(manifest);
             if(title.StartsWith("__MSG_")){
                 string key=title.Substring(6).TrimEnd('_')+"/message";title="";
                 foreach(string lang in new[]{"zh_CN","en","en_US","zh_TW"}){
@@ -432,7 +486,13 @@ partial class Scanner {
                     if(title!="")break;
                 }
             }
-            Add(new Row{Tags=Tag.Web,Brand=Sys.Cat(title),Kind="浏览器扩展",Name=title==""?Path.GetFileName(dir):title,Place=dir,Why=label+" / "+profile+" 有此扩展目录，未确认启用状态。请到浏览器的扩展管理页核对。"});
+            string page=label=="Edge"?"edge://extensions":label=="Chrome"?"chrome://extensions":"";
+            string id=Path.GetFileName(dir);
+            Add(new Row{Tags=Tag.Web,Brand=Sys.Cat(title),Kind="浏览器扩展",Name=title==""?id:title,
+                Place=dir,BrowserPage=page,BrowserProduct=page==""?"":label,BrowserCheck=changes!="",
+                Tip=changes==""?"浏览器扩展":"可能改动页面",
+                Why=label+" / "+profile+" 中"+(changes!=""?"此扩展声明可更改"+changes+"。":"有此扩展目录。")+"目录存在不代表正在启用。",
+                Detail=(page==""?"请到浏览器的扩展管理页":("在 "+page))+" 核对扩展名称和 ID。可先关闭不认识的扩展并重启浏览器确认。扩展 ID　"+id});
         }
     }
 
@@ -451,7 +511,7 @@ partial class Scanner {
             try{
                 foreach(var p in Directory.GetDirectories(dir)){
                     Check();string name=Path.GetFileName(p);
-                    if(name=="QingLi.Recovery.v1"||name.StartsWith("$")||name.Length>180||Sys.Eq.Equals(p,Sys.Win))continue;
+                    if(LocalRecords.IsPrivatePath(p)||name=="QingLi.Recovery.v1"||name.StartsWith("$")||name.Length>180||Sys.Eq.Equals(p,Sys.Win))continue;
                     string b=Sys.Cat(name);
                     if(roots.ContainsKey(p)||byDir.ContainsKey(p))continue;
                     bool inspect=dir.Length>3 && !Sys.Eq.Equals(dir,Sys.Common);

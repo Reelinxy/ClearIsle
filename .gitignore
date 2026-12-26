@@ -31,6 +31,11 @@
 QingLi.Recovery.v1/
 清理助手-扫描清单-*.txt
 清理助手-扫描清单*.txt
+清屿-扫描清单*.txt
+清屿-扫描清单*.html
+清屿-快照清单*.html
+清屿-系统变化*.html
+*.cis
 
 # Editor state
 .vs/

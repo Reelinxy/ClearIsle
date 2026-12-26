@@ -11,11 +11,11 @@ partial class MainWindow {
 
     void OpenDir(Entry e){
         if(e==null||busy||e.DirectoryPath=="")return;
-        string dir=e.DirectoryPath;
-        try{
+        try{ShowFolder(e.DirectoryPath);}catch(Exception ex){Note("无法打开文件夹",ex.Message);}
+    }
+    static void ShowFolder(string dir){
             if(!((dir.Length==3&&Sys.Fixed(dir))||Sys.Safe(dir))||!Directory.Exists(dir))throw new IOException("原目录已不存在，或无法核对本地路径。");
             Process.Start(new ProcessStartInfo(Path.Combine(Sys.Win,"explorer.exe"),"\""+dir+"\""){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory});
-        }catch(Exception ex){Note("无法打开文件夹",ex.Message);}
     }
     Window RemovalDialog(Row row){
         var plan=row.Remove;
@@ -26,6 +26,7 @@ partial class MainWindow {
     }
     async void Uninstall(Row row){
         if(row==null||row.Remove==null||busy||runningChild)return;
+        if(CapturingHistory){Report("正在记录系统快照，完成后再卸载。");return;}
         var plan=row.Remove;
         string previous=state.Text;
         int exit=-1;bool started=false;
@@ -43,25 +44,19 @@ partial class MainWindow {
                 exit=await Task.Run(delegate{child.WaitForExit();return child.ExitCode;});
                 if(closed)return;
             }
-            bool found=await Task.Run(()=>Scanner.RegisteredStill(row));
-            if(closed)return;
             string detail="卸载进程已退出，返回码 "+exit+"。\r\n"+plan.Exe;
-            string result;
-            if(exit==1602)result="已取消卸载。";
-            else if(exit==3010||exit==1641)result="向导要求重启。重启后再检查。";
-            else if(found)result="仍有登记或程序文件。若另一个向导仍在运行，请等它结束后再复查。";
-            else{
-                var copy=data.ToList();
-                var next=await Task.Run(()=>new Scanner((n,t)=>{},System.Threading.CancellationToken.None).RefreshRemoval(copy,row));
-                if(closed)return;
-                InstallResults(next);
-                result="已找不到原登记和已知程序文件。可在需要时手动扫描其他残留。";
-            }
-            WaitForWizard(false);
-            Report("「"+row.Name+"」"+result,detail,found||exit!=0);
+            if(exit==1602){
+                WaitForWizard(false);
+                Report("「"+row.Name+"」已取消卸载。",detail,true);
+            }else if(exit==3010||exit==1641){
+                SetRemovalStatus(row,"向导要求重启，请在重启后重新扫描。");
+                WaitForWizard(false);
+                Report("「"+row.Name+"」向导要求重启。重启后再检查。",detail,true);
+            }else await UpdateRemoval(row,detail,exit!=0);
         }catch(Win32Exception e){
             if(!closed){WaitForWizard(false);Report(e.NativeErrorCode==1223?"已取消 Windows 权限请求。":e.NativeErrorCode==740?"卸载需要管理员权限，此文件没有通过受保护安装目录核对，请使用厂商提供的卸载方式。":"无法启动卸载程序。",e.Message+"\r\n"+plan.Exe,true);}
         }catch(Exception e){
+            if(!closed&&started)SetRemovalStatus(row,"上次复查未完成。");
             if(!closed){WaitForWizard(false);Report(started?"未能确认卸载结果，请在向导结束后手动复查。":"未能运行卸载程序。"+e.Message.Split('\r')[0],e.Message,true);}
         }finally{
             if(!closed){
@@ -71,5 +66,48 @@ partial class MainWindow {
             }
         }
     }
+    void SetRemovalStatus(Row row,string status){
+        row.RemovalStatus=status;
+        foreach(var e in shown.Where(item=>item.Row==row))e.SyncRemoval();
+    }
+    async Task UpdateRemoval(Row row,string detail,bool warning){
+        var evidence=await Task.Run(()=>Scanner.RemovalEvidence(row));
+        if(closed)return;
+        if(evidence!=""){
+            SetRemovalStatus(row,evidence+"。");
+            WaitForWizard(false);
+            Report("「"+row.Name+"」"+evidence+"。向导关闭后可单独复查。",detail,true);
+            return;
+        }
+        var copy=data.ToList();
+        var scan=new Scanner((n,t)=>{},System.Threading.CancellationToken.None);
+        state.Text="正在检查卸载残留";
+        var next=await Task.Run(()=>scan.RefreshRemoval(copy,row));
+        if(closed)return;
+        removalItems.Clear();removalItems.UnionWith(scan.RelatedAfterRemoval);
+        InstallResults(next);
+        WaitForWizard(false);
+        string stats=removalItems.Count==0?"本次复查未发现相关残留。":"发现 "+removalItems.Count+" 个相关项，可处理 "+removalItems.Count(r=>r.Can)+" 个。";
+        string message="「"+row.Name+"」"+stats;
+        if(scan.RemovalWarning!="")message+=" 复查不完整。";
+        Report(message,detail+"\r\n未发现原卸载登记或已知程序文件。仅复查原目标、相关登记和已知目录，未自动清理。\r\n"+
+            scan.RemovalWarning+String.Join("",removalItems.Select(x=>"\r\n"+x.Kind+"  ·  "+x.Place)),warning||scan.RemovalWarning!="");
+        if(removalItems.Count>0)OfferJump(15);
+    }
+    async void RecheckRemoval(Row row){
+        if(busy||runningChild||!row.PendingRemoval||!data.Contains(row))return;
+        var previous=state.Text;
+        WaitForWizard(true);
+        Report("正在复查「"+row.Name+"」…");
+        try{await UpdateRemoval(row,"手动复查卸载结果和关联项目。",false);}
+        catch(Exception e){
+            if(closed)return;
+            WaitForWizard(false);
+            Report("复查未完成，已保留原项目。",e.Message,true);
+        }finally{
+            if(!closed&&runningChild){WaitForWizard(false);state.Text=previous;}
+        }
+    }
+
 }
 }

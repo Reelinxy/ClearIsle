@@ -29,12 +29,12 @@ public static class QingLiManifestResource {
 }
 "@
 }
-$cases=@{'清理助手.exe'='requireAdministrator';'普通权限版\清理助手.exe'='asInvoker'}
+$cases=@{'清屿.exe'='requireAdministrator';'普通权限版\清屿.exe'='asInvoker'}
 foreach($case in $cases.GetEnumerator()){
     $path=(Resolve-Path -LiteralPath (Join-Path $Package $case.Key)).Path
     [xml]$manifest=[QingLiManifestResource]::Read($path)
     $node=$manifest.SelectSingleNode("//*[local-name()='requestedExecutionLevel']")
     if ($node.level -ne $case.Value -or $node.uiAccess -ne 'false') {throw "Unexpected execution mode for $path"}
-    if ((Get-Item -LiteralPath $path).VersionInfo.FileVersion -ne '1.5.1.0') {throw 'Version mismatch'}
+    if ((Get-Item -LiteralPath $path).VersionInfo.FileVersion -ne '0.5.0.0') {throw 'Version mismatch'}
     Write-Output ("OK " + $case.Key + " " + $node.level + " uiAccess=" + $node.uiAccess)
 }

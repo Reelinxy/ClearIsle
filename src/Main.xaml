@@ -3,7 +3,7 @@
       UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" SnapsToDevicePixels="True">
  <Grid.Background>
   <LinearGradientBrush StartPoint=".12,0" EndPoint=".02,1">
-   <GradientStop Color="#F5F8FC" Offset="0"/><GradientStop Color="#DBE9FA" Offset=".19"/><GradientStop Color="#E7E8F5" Offset=".50"/><GradientStop Color="#F5E4E4" Offset="1"/>
+   <GradientStop Color="#F5F8FC" Offset="0"/><GradientStop Color="#D9EEFF" Offset=".19"/><GradientStop Color="#E0EFFB" Offset=".50"/><GradientStop Color="#E8F1F6" Offset="1"/>
   </LinearGradientBrush>
  </Grid.Background>
  <Grid.Resources>
@@ -163,6 +163,110 @@
    </Setter>
   </Style>
   <Style TargetType="TextBlock" x:Key="Minor" BasedOn="{StaticResource Meta}"><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="#6B707C"/></Style>
+  <DataTemplate x:Key="EvidenceLine">
+   <Grid Margin="13,10,12,4">
+    <StackPanel>
+     <DockPanel>
+      <TextBlock DockPanel.Dock="Right" Text="{Binding Label}" Foreground="{Binding Color}" VerticalAlignment="Center" FontSize="12.5" Margin="10,0,0,0"/>
+      <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+     </DockPanel>
+     <TextBlock Text="{Binding Location}" Margin="0,6,0,3" TextWrapping="Wrap" LineHeight="19" FontSize="13" Foreground="#354966"/>
+     <TextBlock Text="{Binding Why}" TextWrapping="Wrap" FontSize="13" Foreground="#5C6573" Margin="0,1,0,10"/>
+     <Border Background="#E8EBF0" Height="1"/>
+    </StackPanel>
+   </Grid>
+  </DataTemplate>
+  <DataTemplate x:Key="RelationsPage">
+   <Grid Background="White" TextElement.Foreground="#202124" TextElement.FontSize="14" TextElement.FontFamily="Segoe UI, Microsoft YaHei UI" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Border BorderBrush="#E0E6F0" BorderThickness="0,0,0,1" Padding="21,16,21,14">
+     <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#E7F3FF" Offset="0"/><GradientStop Color="#FBFCFF" Offset="1"/></LinearGradientBrush></Border.Background>
+     <DockPanel>
+      <CheckBox Style="{x:Null}" x:Name="OnlyConfirmed" DockPanel.Dock="Right" Content="仅已确认" VerticalAlignment="Center" VerticalContentAlignment="Center" Margin="16,0,0,0"/>
+      <StackPanel>
+       <TextBlock x:Name="Name" FontWeight="SemiBold" FontSize="20" TextTrimming="CharacterEllipsis"/>
+       <TextBlock x:Name="Path" Style="{StaticResource Meta}" Margin="0,5,0,0"/>
+      </StackPanel>
+     </DockPanel>
+    </Border>
+    <Grid Grid.Row="1">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="177"/><ColumnDefinition/></Grid.ColumnDefinitions>
+     <Border Background="#F2F7FC" BorderBrush="#E3E8F1" BorderThickness="0,0,1,0">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="10,13,9,0">
+       <StackPanel x:Name="Categories"/>
+      </ScrollViewer>
+     </Border>
+     <Grid Grid.Column="1" Margin="12,10,5,7">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+      <TextBlock x:Name="Counts" Style="{StaticResource Meta}" Margin="12,4,5,8"/>
+      <ListBox x:Name="Evidence" Grid.Row="1" Background="Transparent" BorderThickness="0" AutomationProperties.Name="关联依据" ItemTemplate="{StaticResource EvidenceLine}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"/>
+      <TextBlock x:Name="Empty" Grid.Row="1" TextAlignment="Center" Foreground="#58677D" TextWrapping="Wrap" VerticalAlignment="Center" Margin="22"/>
+     </Grid>
+    </Grid>
+    <Border Grid.Row="2" BorderBrush="#E0E5ED" Background="#FAFBFD" BorderThickness="0,1,0,0" Padding="19,11">
+     <DockPanel>
+      <Button x:Name="Close" Content="关闭" Style="{StaticResource Control}" DockPanel.Dock="Right" MinWidth="73" Margin="10,0,0,0"/>
+      <Button x:Name="Copy" Content="复制位置" Style="{StaticResource Quiet}" DockPanel.Dock="Right" MinWidth="90"/>
+      <TextBlock x:Name="Note" Foreground="#526278" FontSize="12.5" VerticalAlignment="Center" TextWrapping="Wrap"/>
+     </DockPanel>
+    </Border>
+   </Grid>
+  </DataTemplate>
+  <DataTemplate x:Key="SpaceEntry">
+   <Grid Margin="13,7,12,7" Height="43" ToolTip="{Binding FullPath}">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="37"/><ColumnDefinition/><ColumnDefinition Width="100"/><ColumnDefinition Width="72"/></Grid.ColumnDefinitions>
+    <TextBlock Style="{StaticResource Symbol}" Foreground="{Binding Color}" Text="{Binding Glyph}" FontSize="22"/>
+    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0">
+     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+     <TextBlock Text="{Binding Detail}" Style="{StaticResource Minor}" Margin="0,4,0,0"/>
+    </StackPanel>
+    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+     <TextBlock Text="{Binding Size}" HorizontalAlignment="Right" FontWeight="SemiBold" Margin="0,0,0,8"/>
+     <Grid Width="100" Height="5"><Border Background="#E3E9F2" CornerRadius="2.5"/><Border Background="{Binding Color}" Width="{Binding Pixels}" CornerRadius="2.5" HorizontalAlignment="Left"/></Grid>
+    </StackPanel>
+    <TextBlock Grid.Column="3" Text="{Binding Share}" Style="{StaticResource Meta}" HorizontalAlignment="Right"/>
+   </Grid>
+  </DataTemplate>
+  <DataTemplate x:Key="SpacePage">
+   <Grid Background="White" TextElement.Foreground="#202124" TextElement.FontSize="14" TextElement.FontFamily="Segoe UI, Microsoft YaHei UI" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" SnapsToDevicePixels="True">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Border BorderBrush="#DFE5EE" BorderThickness="0,0,0,1" Padding="22,16,22,13">
+     <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint=".85,1"><GradientStop Color="#E5F2FF" Offset="0"/><GradientStop Color="#FAFCFF" Offset=".85"/></LinearGradientBrush></Border.Background>
+     <StackPanel>
+      <DockPanel>
+       <Button DockPanel.Dock="Right" x:Name="Refresh" Style="{StaticResource Control}" Content="刷新" MinWidth="73" Margin="10,0,0,0"/>
+       <Button DockPanel.Dock="Right" x:Name="Choose" Style="{StaticResource Control}" Content="更换位置…"/>
+       <Button DockPanel.Dock="Left" x:Name="Up" Style="{StaticResource Quiet}" Padding="6" FontFamily="{StaticResource Glyph}" Content="&#xE74A;" ToolTip="上一级 (Alt + ↑)" FontSize="17" AutomationProperties.Name="上一级"/>
+       <TextBlock x:Name="CurrentPath" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0,10,0" FontSize="16" FontWeight="SemiBold"/>
+      </DockPanel>
+      <DockPanel Margin="4,15,2,0">
+       <Button DockPanel.Dock="Right" x:Name="Skipped" Style="{StaticResource Quiet}" Padding="5,3" FontSize="13" ToolTip="查看统计范围和未读路径"/>
+       <TextBlock x:Name="Total" Text="正在统计…" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center"/>
+       <TextBlock x:Name="Stats" Style="{StaticResource Meta}" Margin="13,3,0,0"/>
+      </DockPanel>
+     </StackPanel>
+    </Border>
+    <ProgressBar x:Name="Busy" Height="2" Foreground="{StaticResource Blue}" VerticalAlignment="Bottom" Background="#E1E8F1" BorderThickness="0" Visibility="Collapsed"/>
+    <DockPanel Grid.Row="1" Margin="20,11,20,8">
+     <Button x:Name="Children" Style="{StaticResource Quiet}" Padding="12,4" Content="当前目录"/>
+     <Button x:Name="Largest" Style="{StaticResource Quiet}" Padding="12,4" Content="最大文件" Margin="7,0"/>
+     <TextBlock x:Name="SortNote" Style="{StaticResource Meta}" HorizontalAlignment="Right"/>
+    </DockPanel>
+    <ListBox x:Name="Results" Grid.Row="2" BorderThickness="0" Background="Transparent" Margin="15,0,8,8" ItemTemplate="{StaticResource SpaceEntry}" AutomationProperties.Name="按文件大小排序的空间分析" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"/>
+    <TextBlock x:Name="Empty" TextWrapping="Wrap" MaxWidth="410" Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Foreground="#58677D" FontSize="15"/>
+    <Border Grid.Row="3" Background="#F8FAFD" BorderBrush="#E0E5ED" BorderThickness="0,1,0,0" Padding="21,12,19,11">
+     <StackPanel>
+      <TextBlock x:Name="Status" TextTrimming="CharacterEllipsis" Margin="0,0,0,10" FontSize="13"/>
+      <DockPanel>
+       <Button x:Name="Explore" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="进入目录" MinWidth="98" Margin="9,0,0,0"/>
+       <Button x:Name="Reveal" DockPanel.Dock="Right" Style="{StaticResource Control}" Content="打开文件夹" Margin="9,0,0,0"/>
+       <Button x:Name="Copy" DockPanel.Dock="Right" Style="{StaticResource Control}" Content="复制路径"/>
+       <TextBlock Style="{StaticResource Minor}" Text="只读统计   ·   文件逻辑大小" ToolTip="硬链接按路径分别统计。压缩和稀疏文件的大小可能与实际占用不同。"/>
+      </DockPanel>
+     </StackPanel>
+    </Border>
+   </Grid>
+  </DataTemplate>
   <DataTemplate x:Key="Item">
    <Grid Height="68">
     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -204,7 +308,7 @@
    <Grid ClipToBounds="True"><StackPanel x:Name="Brand" Orientation="Horizontal" Margin="8,0,0,0" HorizontalAlignment="Left">
    <Image x:Name="Logo" Width="34" Height="34" RenderOptions.BitmapScalingMode="HighQuality"/>
    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-    <TextBlock Text="清理助手" FontSize="17" FontWeight="SemiBold"/>
+    <TextBlock Text="清屿" FontSize="18" FontWeight="SemiBold"/>
     <TextBlock x:Name="Access" Style="{StaticResource Meta}" FontSize="12" Margin="0,2,0,0"/>
    </StackPanel>
   </StackPanel></Grid>
@@ -226,7 +330,7 @@
   <Border x:Name="TopBar" Height="66" BorderBrush="#E2E5ED" BorderThickness="0,0,0,1" Padding="22,0,18,0">
    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#F5F8FC" Offset="0"/><GradientStop Color="White" Offset=".9"/></LinearGradientBrush></Border.Background>
    <Grid>
-    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
     <TextBlock x:Name="Heading" VerticalAlignment="Center" FontSize="21" FontWeight="SemiBold"/>
     <Button Grid.Column="1" Style="{StaticResource Quiet}" Foreground="#414755" x:Name="Quick" Height="34" Padding="8,4">
      <StackPanel Orientation="Horizontal"><TextBlock x:Name="ScanGlyph" Style="{StaticResource Symbol}" Text="&#xE72C;"/><TextBlock x:Name="ScanText" Text="快速扫描"/></StackPanel>
@@ -234,10 +338,13 @@
     <Button Grid.Column="2" x:Name="Deep" Style="{StaticResource Quiet}" Foreground="#414755" Height="34" Padding="8,4" ToolTip="在本地固定盘上查找程序和快捷方式 (Shift + F5)">
      <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Symbol}" Text="&#xE8B7;"/><TextBlock Text="深度扫描"/></StackPanel>
     </Button>
-    <Button x:Name="InspectorToggle" Height="34" Grid.Column="3" Style="{StaticResource Quiet}" FontFamily="{StaticResource Glyph}" FontSize="18" Padding="9,2" Margin="4,0,10,0" ToolTip="显示或隐藏详情 (Ctrl + I)" AutomationProperties.Name="切换详情栏">
+    <Button Grid.Column="3" x:Name="Location" Style="{StaticResource Quiet}" Foreground="#414755" Height="34" Padding="8,4" ToolTip="指定盘符、文件夹、快捷方式或程序 (Ctrl + L)" AutomationProperties.Name="指定位置">
+     <StackPanel Orientation="Horizontal"><TextBlock x:Name="LocationSymbol" Style="{StaticResource Symbol}" Text="&#xE721;"/><TextBlock x:Name="LocationLabel" Text="指定位置"/></StackPanel>
+    </Button>
+    <Button x:Name="InspectorToggle" Height="34" Grid.Column="4" Style="{StaticResource Quiet}" FontFamily="{StaticResource Glyph}" FontSize="18" Padding="9,2" Margin="4,0,10,0" ToolTip="显示或隐藏详情 (Ctrl + I)" AutomationProperties.Name="切换详情栏">
      <Grid Height="15" Width="18"><Rectangle RadiusX="3" RadiusY="3" Stroke="#1669C6" StrokeThickness="1.4"/><Path Data="M 12,1 L 12,14" Stroke="#1669C6" StrokeThickness="1.4"/></Grid>
     </Button>
-    <Grid x:Name="FindBar" Width="210" Grid.Column="4" Height="34">
+    <Grid x:Name="FindBar" Width="210" Grid.Column="5" Height="34">
      <Border Background="#F1F2F5" CornerRadius="8">
       <Border.Style><Style TargetType="Border">
        <Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="Transparent"/>
@@ -258,12 +365,22 @@
    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition x:Name="InspectorSpace" Width="0"/></Grid.ColumnDefinitions>
    <Grid Margin="14,0,10,0" x:Name="Center">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <StackPanel>
+     <Border x:Name="ScopeBar" CornerRadius="8" Background="#ECF5FF" Margin="6,10,6,0" Padding="11,3,5,3" Visibility="Collapsed">
+      <DockPanel>
+       <TextBlock Style="{StaticResource Symbol}" x:Name="ScopeIcon" Text="&#xE8B7;" Foreground="#1269BE"/>
+       <Button DockPanel.Dock="Right" x:Name="ExitScope" Style="{StaticResource Quiet}" Content="显示全部" MinHeight="28" FontSize="13" Padding="8,2"/>
+       <Button DockPanel.Dock="Right" x:Name="ScanScope" Style="{StaticResource Quiet}" Content="复查此处" MinHeight="28" FontSize="13" Padding="8,2"/>
+       <TextBlock x:Name="ScopeText" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13" Foreground="#1A4D80" Margin="2,0,4,0"/>
+      </DockPanel>
+     </Border>
     <Grid x:Name="StatusLine" Margin="6,13,6,9">
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
      <Button x:Name="FilterButton" MinWidth="102" Background="#F1F3F6" BorderThickness="0" MinHeight="31" Padding="11,4" ToolTip="筛选">
       <StackPanel Orientation="Horizontal"><TextBlock x:Name="FilterText" FontSize="13"/><TextBlock FontFamily="{StaticResource Glyph}" Margin="10,0,0,0" FontSize="10" VerticalAlignment="Center" Text="&#xE70D;"/></StackPanel>
      </Button>
      <TextBlock Grid.Column="1" x:Name="Count" Style="{StaticResource Meta}" Margin="10,0,4,0"/>
+     <Button Grid.Column="2" HorizontalAlignment="Left" x:Name="Muted" Style="{StaticResource Quiet}" Visibility="Collapsed" FontSize="13" Margin="3,0,0,0" Content="忽略名单" MinHeight="28" Padding="6,2" ToolTip="查看或恢复已忽略的软件提示"/>
      <TextBlock Grid.Column="2" x:Name="Summary" Style="{StaticResource Minor}" Margin="8,0,6,0"/>
         <StackPanel Grid.Column="2" HorizontalAlignment="Left" VerticalAlignment="Center" x:Name="Shortcuts" Orientation="Horizontal" Margin="3,0,0,0">
     <Button Style="{StaticResource Quiet}" FontSize="13" Padding="5,2" MinHeight="27" x:Name="FirstFilter" ToolTip="单击筛选，再次单击取消"/>
@@ -274,12 +391,17 @@
      <Button Style="{StaticResource Quiet}" FontSize="13" Padding="5,2" MinHeight="27" x:Name="BrokenFilter" ToolTip="查看失效快捷方式，可以批量勾选"/>
     </StackPanel>
    </StackPanel>
+   <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="3,0,0,0" HorizontalAlignment="Left">
+    <Button x:Name="PageChecks" Style="{StaticResource Quiet}" Visibility="Collapsed" FontSize="13" MinHeight="28" Padding="5,2" ToolTip="检查主页、启动页、新标签页和导航网址线索"/>
+    <Button x:Name="RefreshPolicies" Style="{StaticResource Quiet}" Visibility="Collapsed" Content="复查浏览器" FontSize="13" MinHeight="28" Padding="5,2" ToolTip="复查策略、个人设置、扩展和已发现的浏览器快捷方式"/>
+   </StackPanel>
    <Button Grid.Column="2" HorizontalAlignment="Left" x:Name="Cache" Style="{StaticResource Quiet}" Visibility="Collapsed" FontSize="13" Margin="3,0,0,0" Content="勾选本页缓存" MinHeight="28"/>
 
      <Button x:Name="SortButton" Grid.Column="3" Style="{StaticResource Quiet}" Foreground="#414755" Padding="7,4" MinHeight="28" ToolTip="更改排序方式">
       <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Symbol}" Margin="0,0,6,0" Text="&#xE8CB;"/><TextBlock x:Name="SortText" FontSize="13"/></StackPanel>
      </Button>
     </Grid>
+    </StackPanel>
       <ListBox Grid.Row="1" x:Name="Rows" KeyboardNavigation.TabNavigation="Continue" AutomationProperties.Name="扫描结果" Background="Transparent" BorderThickness="0" Padding="0" ItemTemplate="{StaticResource Item}"
            ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True"
            VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"/>
@@ -295,7 +417,12 @@
     <Button DockPanel.Dock="Right" x:Name="Review" Style="{StaticResource Primary}" MinWidth="110" Content="核对并处理"/>
     <Button DockPanel.Dock="Right" x:Name="Purge" Margin="0,0,8,0" Foreground="#A41920" Content="永久删除"/>
     <Button DockPanel.Dock="Right" x:Name="Clear" Margin="0,0,8,0" Style="{StaticResource Quiet}" Content="清空勾选"/>
-    <TextBlock x:Name="Selected" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    <Button x:Name="ViewPicks" Style="{StaticResource Quiet}" Padding="4,3" HorizontalContentAlignment="Left" ToolTip="查看本次全部勾选项">
+     <DockPanel>
+      <TextBlock x:Name="PickArrow" DockPanel.Dock="Right" Style="{StaticResource Symbol}" Margin="6,0,0,0" FontSize="10" Text="&#xE76C;"/>
+      <TextBlock x:Name="Selected" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+     </DockPanel>
+    </Button>
    </DockPanel>
   </Border>
 
@@ -318,6 +445,7 @@
          </Grid>
        <TextBlock Margin="0,12,0,5" TextAlignment="Center" Text="{Binding Name}" FontWeight="SemiBold" FontSize="17" TextWrapping="Wrap" LineHeight="24" MaxHeight="72" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
        <TextBlock Style="{StaticResource Meta}" TextAlignment="Center" Text="{Binding Subtitle}"/>
+       <Button x:Name="IgnoreFocus" Tag="focus" Visibility="Collapsed" HorizontalAlignment="Center" Style="{StaticResource Quiet}" Margin="0,6,0,0" MinHeight="26" Padding="6,2" FontSize="13" Content="忽略此软件提示" ToolTip="仅影响「重点关注」中的此条软件提示，不会影响扫描结果或清理规则"/>
        <Border Background="#E4E7ED" Height="1" Margin="0,17,0,13"/>
        <StackPanel Visibility="{Binding HasPath}">
         <TextBlock Text="{Binding LocationLabel}" Style="{StaticResource Minor}"/>
@@ -343,9 +471,23 @@
        <Button Tag="detail" Style="{StaticResource Quiet}" FontSize="13" Content="{Binding DetailLabel}"/>
        <Button Tag="copy" Style="{StaticResource Quiet}" FontSize="13" Visibility="{Binding HasPath}" Content="复制路径"/>
       </StackPanel>
+      <Button Tag="relations" x:Name="Related" Visibility="{Binding HasRelations}" Content="关联项目" ToolTip="只读查看进程、服务、启动项和其他关联证据" Foreground="#1267BB" Background="#ECF5FF" Margin="0,0,0,7"/>
       <Button Tag="folder" Visibility="{Binding HasDir}" Content="打开文件夹"/>
+      <Button Tag="browserPage" x:Name="CopyBrowserPage" Margin="0,0,0,8" Visibility="{Binding BrowserPageVisible}" Content="{Binding BrowserPageLabel}" ToolTip="{Binding BrowserPageTip}"/>
+      <Button Tag="repair" x:Name="RepairSelected" Style="{StaticResource Primary}" Visibility="{Binding RepairVisible}" Content="备份并修复" ToolTip="仅备份并移除当前这条网址策略，不处理其他勾选项"/>
       <Button Tag="isolateFolder" x:Name="IsolateSelected" Style="{StaticResource Primary}" Margin="0,8,0,0" Visibility="{Binding CanMoveTree}" Content="隔离文件夹"/>
-      <Button Tag="uninstall" x:Name="UninstallSelected" Style="{StaticResource Primary}" Margin="0,8,0,0" Visibility="{Binding HasRemoval}" Content="卸载" ToolTip="核对后直接运行软件的卸载程序"/>
+      <Button Tag="recheck" x:Name="RecheckSelected" Style="{StaticResource Primary}" Margin="0,8,0,0" Visibility="{Binding CanRecheck}" Content="复查卸载结果" ToolTip="只检查这个软件的登记、程序文件和相关快捷方式"/>
+      <Button Tag="uninstall" x:Name="UninstallSelected" Margin="0,8,0,0" Visibility="{Binding HasRemoval}" Content="{Binding RemovalLabel}" ToolTip="核对后直接运行软件的卸载程序">
+       <Button.Style>
+        <Style TargetType="Button" BasedOn="{StaticResource Primary}">
+         <Style.Triggers>
+          <DataTrigger Binding="{Binding CanRecheck}" Value="Visible">
+           <Setter Property="Background" Value="#EDF3FB"/><Setter Property="Foreground" Value="#305581"/>
+          </DataTrigger>
+         </Style.Triggers>
+        </Style>
+       </Button.Style>
+      </Button>
      </StackPanel>
     </Grid>
    </Border>
@@ -354,8 +496,8 @@
   <Border Grid.Row="3" x:Name="StatusStrip" BorderThickness="0,1,0,0" BorderBrush="#E8EBF0" Height="38" Padding="18,0">
    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="White" Offset="0"/><GradientStop Color="#F8FAFD" Offset="1"/></LinearGradientBrush></Border.Background>
    <DockPanel>
-    <TextBlock x:Name="FooterInfo" Text="离线版 1.5.1" Style="{StaticResource Minor}" DockPanel.Dock="Right" Margin="14,0,0,0"/>
-    <Button x:Name="LastNotice" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Visibility="Collapsed" Foreground="#51667E" Padding="8,0" MinHeight="28" Height="28" FontSize="12" Content="上次操作" ToolTip="查看本次打开助手后最近一次操作的结果"/>
+    <TextBlock x:Name="FooterInfo" Text="离线版 0.5.0-dev" Style="{StaticResource Minor}" DockPanel.Dock="Right" Margin="14,0,0,0"/>
+    <Button x:Name="LastNotice" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Visibility="Collapsed" Foreground="#51667E" Padding="8,0" MinHeight="28" Height="28" FontSize="12" Content="上次操作" ToolTip="查看本次打开清屿后最近一次操作的结果"/>
     <Path x:Name="Wheel" Stroke="#0067C0" StrokeThickness="2" Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,8,0" RenderTransformOrigin=".5,.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 8,2 A 6,6 0 1 1 2,8" Visibility="Collapsed"/>
     <TextBlock x:Name="State" Style="{StaticResource Meta}" HorizontalAlignment="Left" Text="准备扫描"/>
     <Border x:Name="Notice" Visibility="Collapsed" Background="Transparent">
@@ -363,6 +505,7 @@
       <TextBlock x:Name="NoticeIcon" Style="{StaticResource Symbol}" FontSize="16" Margin="0,0,8,0"/>
       <Button x:Name="Dismiss" DockPanel.Dock="Right" Style="{StaticResource Quiet}" ToolTip="关闭提示 (Esc)" AutomationProperties.Name="关闭提示" Foreground="#5D6A79" FontFamily="{StaticResource Glyph}" FontSize="11" Width="28" Height="28" MinHeight="28" Padding="0" Content="&#xE711;"/>
       <Button x:Name="MoreNotice" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="详情" MinHeight="28" Height="28" FontSize="13" Padding="9,0" Margin="4,0,3,0"/>
+      <Button x:Name="NoticeJump" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Visibility="Collapsed" Content="查看相关项" MinHeight="28" Height="28" FontSize="13" Padding="6,0"/>
       <TextBlock x:Name="NoticeText" Style="{StaticResource Meta}" Foreground="#344152" TextTrimming="CharacterEllipsis"/>
      </DockPanel>
     </Border>
